@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
   const [selectedDay, setSelectedDay] = useState('Lu');
+  const [selectedSection, setSelectedSection] = useState('todo');
   return (
     <LinearGradient
       colors={['#3b6cff', '#7a5cff']}
@@ -43,25 +44,38 @@ export default function HomeScreen() {
               </View>
             </View>
 
-            {/* tabsado */}
-            <View style={styles.tabsContainer}>
-              <View style={[styles.tabsItem, styles.tabsSelected]}>
-                <LinearGradient
-                  colors={['#4f7dff', '#a55cff']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.tabsFill}
-                >
-                  <Text style={styles.tabsTextActive}>Por hacer</Text>
-                </LinearGradient>
-              </View>
-              <View style={styles.tabsItem}>
-                <Text style={styles.tabsText}>En curso</Text>
-              </View>
-              <View style={styles.tabsItem}>
-                <Text style={styles.tabsText}>Finalizado</Text>
-              </View>
-            </View>
+            {/* tabsContainer */}
+            {/* Pestañas de sección */}
+<View style={styles.tabsContainer}>
+  {[
+    { key: 'todo', label: 'Por hacer' },
+    { key: 'progress', label: 'En curso' },
+    { key: 'done', label: 'Finalizado' },
+  ].map((tab) => {
+    const active = tab.key === selectedSection;
+    return (
+      <TouchableOpacity
+        key={tab.key}
+        style={[styles.tabsItem, active && styles.tabsSelected]}
+        onPress={() => setSelectedSection(tab.key)}
+      >
+        {active ? (
+          <LinearGradient
+            colors={['#4f7dff', '#a55cff']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.tabsFill}
+          >
+            <Text style={styles.tabsTextActive}>{tab.label}</Text>
+          </LinearGradient>
+        ) : (
+          <Text style={styles.tabsText}>{tab.label}</Text>
+        )}
+      </TouchableOpacity>
+    );
+  })}
+</View>
+
 
             {/* Días */}
             <View style={styles.daysRow}>
@@ -86,7 +100,7 @@ export default function HomeScreen() {
 
           {/* Lista de prioridades (barra de color + tarjeta blanca) */}
           <Animatable.View key={selectedDay} animation="fadeIn" duration={250}>
-                      <PriorityGroup
+            <PriorityGroup
             title="Prioridad alta"
             barColor="#d94e46ff"
             cardBullets={[
