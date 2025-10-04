@@ -2,9 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import * as Animatable from 'react-native-animatable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+
 export default function HomeScreen() {
+  const [selectedDay, setSelectedDay] = useState('Lu');
   return (
     <LinearGradient
       colors={['#3b6cff', '#7a5cff']}
@@ -63,18 +66,27 @@ export default function HomeScreen() {
             {/* Días */}
             <View style={styles.daysRow}>
               {['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa', 'Do'].map((d) => {
-                const active = d === 'Mi';
+                const active = d === selectedDay;
                 return (
-                  <View key={d} style={[styles.dayPill, active && styles.dayPillActive]}>
+                  <TouchableOpacity
+                    key={d}
+                    onPress={() => setSelectedDay(d)}
+                    activeOpacity={0.8}
+                    style={[
+                      styles.dayPill,
+                      active && styles.dayPillActive,
+                    ]}
+                  >
                     <Text style={[styles.dayText, active && styles.dayTextActive]}>{d}</Text>
-                  </View>
+                  </TouchableOpacity>
                 );
               })}
             </View>
           </View>
 
           {/* Lista de prioridades (barra de color + tarjeta blanca) */}
-          <PriorityGroup
+          <Animatable.View key={selectedDay} animation="fadeIn" duration={250}>
+                      <PriorityGroup
             title="Prioridad alta"
             barColor="#d94e46ff"
             cardBullets={[
@@ -102,6 +114,7 @@ export default function HomeScreen() {
             chevron="down"
             collapsed // sin tarjeta abierta
           />
+          </Animatable.View>
         </ScrollView>
       </SafeAreaView>
     </LinearGradient>
