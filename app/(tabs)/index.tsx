@@ -44,20 +44,54 @@ export default function HomeScreen() {
 
             {/* BURBUJAS */}
             <View style={styles.bubblesRow}>
-              <View style={styles.bubble}>
-                <Text style={styles.bubbleNumber}>2</Text>
-                <Text style={styles.bubbleLabel}>Por hacer</Text>
-              </View>
-              <View style={[styles.bubble, styles.bubbleActive]}>
-                <Text style={[styles.bubbleNumber, styles.bubbleActiveText]}>1</Text>
-                <Text style={[styles.bubbleLabel, styles.bubbleActiveText]}>En curso</Text>
-              </View>
-              <View style={styles.bubble}>
-                <Text style={styles.bubbleNumber}>3</Text>
-                <Text style={styles.bubbleLabel}>Finalizado</Text>
-              </View>
-            </View>
+              {[
+                { key: 'todo', label: 'Por hacer', count: 2 },
+                { key: 'progress', label: 'En curso', count: 1 },
+                { key: 'done', label: 'Finalizado', count: 3 },
+              ].map((item) => {
+                const isActive = selectedSection === item.key;
 
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    activeOpacity={0.9}
+                    onPress={() => {
+                      // Forzamos re-render explícito del bloque
+                      requestAnimationFrame(() => setSelectedSection(item.key));
+                    }}
+                    style={[
+                      styles.bubble,
+                      {
+                        backgroundColor: isActive ? '#ffffff' : 'rgba(255,255,255,0.12)',
+                        borderColor: isActive ? '#ffffff' : 'rgba(255,255,255,0.45)',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.bubbleNumber,
+                        {
+                          color: isActive ? '#3b6cff' : '#ffffff',
+                        },
+                      ]}
+                    >
+                      {item.count}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.bubbleLabel,
+                        {
+                          color: isActive ? '#3b6cff' : '#ffffff',
+                          fontWeight: isActive ? '700' : '500',
+                        },
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
             {/* PESTAÑAS */}
             <View style={styles.tabsContainer}>
               {[
@@ -217,8 +251,6 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   bubbleLabel: { color: WHITE, fontSize: 12, marginTop: 4, opacity: 0.95 },
-  bubbleActive: { backgroundColor: WHITE, borderColor: WHITE },
-  bubbleActiveText: { color: '#3b6cff' },
 
   /* Tabs */
   tabsContainer: {
