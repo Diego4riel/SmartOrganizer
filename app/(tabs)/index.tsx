@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,7 +9,16 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 export default function HomeScreen() {
   const [selectedDay, setSelectedDay] = useState('Lu');
   const [selectedSection, setSelectedSection] = useState('todo');
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedPriority, setSelectedPriority] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
+  const getPriorityColor = () => {
+    if (selectedPriority?.toLowerCase().includes('alta')) return '#d94e46';
+    if (selectedPriority?.toLowerCase().includes('media')) return '#e4d071';
+    if (selectedPriority?.toLowerCase().includes('baja')) return '#8fd194';
+    return '#d94e46';
+  };
+
 
   return (
     <LinearGradient
@@ -56,7 +65,6 @@ export default function HomeScreen() {
                     key={item.key}
                     activeOpacity={0.9}
                     onPress={() => {
-                      // Forzamos re-render explícito del bloque
                       requestAnimationFrame(() => setSelectedSection(item.key));
                     }}
                     style={[
@@ -92,6 +100,7 @@ export default function HomeScreen() {
                 );
               })}
             </View>
+
             {/* PESTAÑAS */}
             <View style={styles.tabsContainer}>
               {[
@@ -147,29 +156,82 @@ export default function HomeScreen() {
               title="Prioridad alta"
               barColor="#d94e46ff"
               cardBullets={[
-                '• Terminar el informe para mañana.',
-                '• Reunión con el equipo de desarrollo a las 15:00.',
+                'Terminar el informe para mañana.',
+                'Reunión con el equipo de desarrollo a las 15:00.',
               ]}
               chevron="up"
+              onOpenModal={(priority) => {
+                setSelectedPriority(priority);
+                setModalVisible(true);
+              }}
             />
 
             <PriorityGroup
               title="Prioridad media"
               barColor="#e4d071"
-              cardBullets={['• Revisar avances del diseño de interfaz.', '• Actualizar documentación.']}
+              cardBullets={['Revisar avances del diseño de interfaz.', 'Actualizar documentación.']}
               chevron="down"
+              onOpenModal={(priority) => {
+                setSelectedPriority(priority);
+                setModalVisible(true);
+              }}
             />
 
             <PriorityGroup
               title="Prioridad baja"
               barColor="#8fd194"
-              cardBullets={['• Leer artículo sobre productividad.']}
+              cardBullets={['Leer artículo sobre productividad.']}
               chevron="down"
               collapsed
+              onOpenModal={(priority) => {
+                setSelectedPriority(priority);
+                setModalVisible(true);
+              }}
             />
           </Animatable.View>
         </ScrollView>
       </SafeAreaView>
+
+      {/* MODAL */}
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View
+              style={[
+                styles.modalHeader,
+                { backgroundColor: getPriorityColor() },
+              ]}
+            >
+              <Text style={styles.modalTitle}>{selectedPriority}</Text>
+              <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <Ionicons name="close" size={24} color="#fff" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalDescription}>
+              Gestiona tus tareas desde aquí. Selecciona una para ver más detalles y realizar cambios.
+            </Text>
+
+            <View style={{ marginTop: 16 }}>
+              <View style={[styles.modalTask, { backgroundColor: getPriorityColor() }]}>
+                <Text style={styles.modalTaskText}>Lorem ipsum dolor sit amet...</Text>
+              </View>
+              <View style={[styles.modalTask, { backgroundColor: getPriorityColor() }]}>
+                <Text style={styles.modalTaskText}>Maecenas semper sit amet...</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity style={[styles.modalAddButton, { backgroundColor: getPriorityColor() }]}>
+              <Ionicons name="add" size={30} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </LinearGradient>
   );
 }
@@ -181,14 +243,26 @@ type PGProps = {
   cardBullets: string[];
   chevron: 'up' | 'down';
   collapsed?: boolean;
+  onOpenModal: (priority: string) => void;
 };
 
-const PriorityGroup: React.FC<PGProps> = ({ title, barColor, cardBullets, chevron, collapsed }) => {
+const PriorityGroup: React.FC<PGProps> = ({
+  title,
+  barColor,
+  cardBullets,
+  chevron,
+  collapsed,
+  onOpenModal,
+}) => {
   const [open, setOpen] = useState(!collapsed);
 
   return (
     <View style={styles.pgWrapper}>
-      <TouchableOpacity onPress={() => setOpen((v) => !v)} activeOpacity={0.85} style={[styles.pgBar, { backgroundColor: barColor }]}>
+      <TouchableOpacity
+        onPress={() => setOpen((v) => !v)}
+        activeOpacity={0.85}
+        style={[styles.pgBar, { backgroundColor: barColor }]}
+      >
         <Text style={styles.pgTitle}>{title}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color="rgba(0,0,0,0.7)" />
       </TouchableOpacity>
@@ -196,9 +270,14 @@ const PriorityGroup: React.FC<PGProps> = ({ title, barColor, cardBullets, chevro
       {open && (
         <View style={styles.pgCard}>
           {cardBullets.map((t, i) => (
-            <Text key={i} style={styles.pgItem}>
-              {t}
-            </Text>
+            <TouchableOpacity
+              key={i}
+              activeOpacity={0.8}
+              onPress={() => onOpenModal(title)}
+              style={styles.taskBox}
+            >
+              <Text style={styles.pgItem}>{t}</Text>
+            </TouchableOpacity>
           ))}
         </View>
       )}
@@ -212,22 +291,12 @@ const WHITE = '#ffffff';
 const styles = StyleSheet.create({
   safe: { flex: 1 },
 
-  /* Header */
-  header: {
-    alignItems: 'center',
-    paddingTop: 24,
-    paddingBottom: 10,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    columnGap: 50,
-  },
+  header: { alignItems: 'center', paddingTop: 24, paddingBottom: 10 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', columnGap: 50 },
   hoy: { color: WHITE, fontSize: 50, fontWeight: '800' },
   date: { color: WHITE, marginTop: 4, fontSize: 15, opacity: 0.95 },
   notice: { color: WHITE, marginTop: 6, fontSize: 14, opacity: 0.9 },
 
-  /* Burbujas */
   bubblesRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -240,19 +309,58 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.45)',
   },
-  bubbleNumber: {
-    color: WHITE,
-    fontSize: 22,
-    fontWeight: '800',
-    lineHeight: 24,
-  },
-  bubbleLabel: { color: WHITE, fontSize: 12, marginTop: 4, opacity: 0.95 },
+  bubbleNumber: { fontSize: 22, fontWeight: '800', lineHeight: 24 },
+  bubbleLabel: { fontSize: 12, marginTop: 4, opacity: 0.95 },
 
-  /* Tabs */
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalCard: {
+    width: '88%',
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  modalTitle: { color: '#fff', fontSize: 20, fontWeight: '800' },
+  modalDescription: {
+    padding: 20,
+    color: '#333',
+    fontSize: 14,
+    textAlign: 'center',
+  },
+modalTask: {
+  marginHorizontal: 20,
+  marginBottom: 10,
+  borderRadius: 12,
+  padding: 12,
+  },
+  modalTaskText: { 
+    color: '#fff', 
+    fontSize: 14, 
+    lineHeight: 18 
+  },
+  modalAddButton: {
+  alignSelf: 'center',
+  width: 48,
+  height: 48,
+  borderRadius: 24,
+  alignItems: 'center',
+  justifyContent: 'center',
+  marginVertical: 16,
+},
+
   tabsContainer: {
     flexDirection: 'row',
     marginTop: 18,
@@ -276,16 +384,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabsText: { 
-    color: '#9aa1ad', 
-    fontWeight: '600' 
-  },
-  tabsTextActive: { 
-    color: WHITE, 
-    fontWeight: '700' 
-  },
+  tabsText: { color: '#9aa1ad', fontWeight: '600' },
+  tabsTextActive: { color: WHITE, fontWeight: '700' },
 
-  /* Días */
   daysRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -303,7 +404,6 @@ const styles = StyleSheet.create({
   dayText: { color: WHITE, fontWeight: '600' },
   dayTextActive: { color: '#3b6cff' },
 
-  /* Priority groups */
   pgWrapper: { marginTop: 18, paddingHorizontal: 16 },
   pgBar: {
     height: 36,
@@ -330,10 +430,16 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 14,
   },
-  pgItem: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#2b2b2b',
-    marginBottom: 6,
+  pgItem: { fontSize: 14, lineHeight: 20, color: '#2b2b2b', marginBottom: 6 },
+  taskBox: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
 });
