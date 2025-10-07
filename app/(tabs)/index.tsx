@@ -52,7 +52,9 @@ export default function HomeScreen() {
                 <Ionicons name="stats-chart" size={30} color="#fff" />
               </TouchableOpacity>
               <Text style={styles.hoy}>Hoy</Text>
-              <Ionicons name="calendar-outline" size={30} color="#fff" />
+                    <TouchableOpacity onPress={() => router.push('/calendar')}>
+                <Ionicons name="calendar-outline" size={30} color="#fff" />
+              </TouchableOpacity>
             </View>
             <Text style={styles.date}>17 de septiembre</Text>
             <Text style={styles.notice}>¡Te quedan 2 tareas urgentes!</Text>
