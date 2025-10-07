@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
 
 /* Pantalla principal */
 export default function HomeScreen() {
@@ -12,6 +14,8 @@ export default function HomeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedPriority, setSelectedPriority] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+
   const getPriorityColor = () => {
     if (selectedPriority?.toLowerCase().includes('alta')) return '#d94e46';
     if (selectedPriority?.toLowerCase().includes('media')) return '#e4d071';
@@ -44,7 +48,9 @@ export default function HomeScreen() {
           {/* HEADER */}
           <View style={styles.header}>
             <View style={styles.headerRow}>
-              <Ionicons name="stats-chart" size={30} color="#fff" />
+              <TouchableOpacity onPress={() => router.push('/stats')}>
+                <Ionicons name="stats-chart" size={30} color="#fff" />
+              </TouchableOpacity>
               <Text style={styles.hoy}>Hoy</Text>
               <Ionicons name="calendar-outline" size={30} color="#fff" />
             </View>
