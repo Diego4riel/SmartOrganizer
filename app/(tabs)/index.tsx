@@ -1,28 +1,99 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+// Tipo para las tareas con campos adicionales
+type Task = {
+  id: string;
+  title: string;
+  description?: string;
+  priority: 'alta' | 'media' | 'baja';
+  dueDate?: string;
+  completed?: boolean;
+};
 
 /* Pantalla principal */
 export default function HomeScreen() {
   const [selectedDay, setSelectedDay] = useState('Lu');
   const [selectedSection, setSelectedSection] = useState('todo');
   const [modalVisible, setModalVisible] = useState(false);
-  const [selectedPriority, setSelectedPriority] = useState<string | null>(null);
+  const [selectedPriority, setSelectedPriority] = useState<'alta' | 'media' | 'baja' | null>(null);
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [modalView, setModalView] = useState<'list' | 'detail'>('list'); // Vista del modal
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const getPriorityColor = () => {
-    if (selectedPriority?.toLowerCase().includes('alta')) return '#d94e46';
-    if (selectedPriority?.toLowerCase().includes('media')) return '#e4d071';
-    if (selectedPriority?.toLowerCase().includes('baja')) return '#8fd194';
+  // Todas las tareas (simuladas - después vendrán de SQLite)
+  const allTasks: Task[] = [
+    { id: '1', title: 'Terminar el informe para mañana', description: 'Completar las secciones pendientes del informe trimestral y enviar al equipo', priority: 'alta', dueDate: '18 Sep', completed: false },
+    { id: '2', title: 'Reunión con el equipo de desarrollo a las 15:00', description: 'Discutir avances del sprint actual y planificar próximas tareas', priority: 'alta', dueDate: '17 Sep', completed: false },
+    { id: '3', title: 'Preparar presentación cliente', description: 'Diseñar slides y preparar demo del producto', priority: 'alta', dueDate: '19 Sep', completed: false },
+    { id: '4', title: 'Enviar reporte de ventas', description: 'Compilar datos del último trimestre y generar gráficos', priority: 'alta', dueDate: '18 Sep', completed: false },
+    { id: '5', title: 'Revisar avances del diseño de interfaz', description: 'Validar mockups y dar feedback al equipo de diseño', priority: 'media', dueDate: '20 Sep', completed: false },
+    { id: '6', title: 'Actualizar documentación', description: 'Agregar nuevas funcionalidades al manual de usuario', priority: 'media', dueDate: '22 Sep', completed: false },
+    { id: '7', title: 'Leer artículo sobre productividad', description: 'Revisar artículo recomendado sobre metodologías ágiles', priority: 'baja', dueDate: '25 Sep', completed: false },
+  ];
+
+  // Función para abrir modal con lista de tareas de una prioridad
+  const openPriorityModal = (priority: 'alta' | 'media' | 'baja') => {
+    setSelectedPriority(priority);
+    setModalView('list');
+    setModalVisible(true);
+  };
+
+  // Función para abrir detalle de una tarea específica
+  const openTaskDetail = (task: Task) => {
+    setSelectedTask(task);
+    setModalView('detail');
+  };
+
+  // Volver a la lista desde el detalle
+  const backToList = () => {
+    setSelectedTask(null);
+    setModalView('list');
+  };
+
+  // Cerrar modal completamente
+  const closeModal = () => {
+    setModalVisible(false);
+    setTimeout(() => {
+      setSelectedPriority(null);
+      setSelectedTask(null);
+      setModalView('list');
+    }, 300);
+  };
+
+  // Obtener color según prioridad
+  const getPriorityColor = (priority: 'alta' | 'media' | 'baja') => {
+    if (priority === 'alta') return '#d94e46';
+    if (priority === 'media') return '#e4d071';
+    if (priority === 'baja') return '#8fd194';
     return '#d94e46';
   };
 
+  // Obtener título según prioridad
+  const getPriorityTitle = (priority: 'alta' | 'media' | 'baja') => {
+    if (priority === 'alta') return 'Prioridad alta';
+    if (priority === 'media') return 'Prioridad media';
+    if (priority === 'baja') return 'Prioridad baja';
+    return 'Prioridad';
+  };
+
+  // Filtrar tareas por prioridad
+  const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') => {
+    return allTasks.filter(task => task.priority === priority);
+  };
+
+  // Truncar descripción
+  const truncateText = (text: string, maxLength: number) => {
+    if (!text) return '';
+    if (text.length <= maxLength) return text;
+    return text.substring(0, maxLength) + '...';
+  };
 
   return (
     <LinearGradient
@@ -52,7 +123,7 @@ export default function HomeScreen() {
                 <Ionicons name="stats-chart" size={30} color="#fff" />
               </TouchableOpacity>
               <Text style={styles.hoy}>Hoy</Text>
-                    <TouchableOpacity onPress={() => router.push('/calendar')}>
+              <TouchableOpacity onPress={() => router.push('/calendar')}>
                 <Ionicons name="calendar-outline" size={30} color="#fff" />
               </TouchableOpacity>
             </View>
@@ -161,38 +232,38 @@ export default function HomeScreen() {
           {/* PRIORIDADES */}
           <Animatable.View key={selectedDay} animation="fadeIn" duration={250}>
             <PriorityGroup
-              title="Prioridad alta"
+              priority="alta"
               barColor="#d94e46ff"
-              cardBullets={[
-                'Terminar el informe para mañana.',
-                'Reunión con el equipo de desarrollo a las 15:00.',
-              ]}
-              chevron="up"
-              onOpenModal={(priority) => {
-                setSelectedPriority(priority);
+              tasks={getTasksByPriority('alta').slice(0, 3)} // Primeras 3
+              onBarPress={() => openPriorityModal('alta')}
+              onTaskPress={(task) => {
+                setSelectedTask(task);
+                setModalView('detail');
                 setModalVisible(true);
               }}
             />
 
             <PriorityGroup
-              title="Prioridad media"
+              priority="media"
               barColor="#e4d071"
-              cardBullets={['Revisar avances del diseño de interfaz.', 'Actualizar documentación.']}
-              chevron="down"
-              onOpenModal={(priority) => {
-                setSelectedPriority(priority);
+              tasks={getTasksByPriority('media').slice(0, 3)}
+              onBarPress={() => openPriorityModal('media')}
+              onTaskPress={(task) => {
+                setSelectedTask(task);
+                setModalView('detail');
                 setModalVisible(true);
               }}
             />
 
             <PriorityGroup
-              title="Prioridad baja"
+              priority="baja"
               barColor="#8fd194"
-              cardBullets={['Leer artículo sobre productividad.']}
-              chevron="down"
+              tasks={getTasksByPriority('baja').slice(0, 3)}
               collapsed
-              onOpenModal={(priority) => {
-                setSelectedPriority(priority);
+              onBarPress={() => openPriorityModal('baja')}
+              onTaskPress={(task) => {
+                setSelectedTask(task);
+                setModalView('detail');
                 setModalVisible(true);
               }}
             />
@@ -200,43 +271,96 @@ export default function HomeScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      {/* MODAL */}
+      {/* MODAL CON VISTAS CAMBIABLES */}
       <Modal
         visible={modalVisible}
         transparent
         animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={closeModal}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
+            {/* HEADER */}
             <View
               style={[
                 styles.modalHeader,
-                { backgroundColor: getPriorityColor() },
+                { backgroundColor: selectedPriority ? getPriorityColor(selectedPriority) : '#d94e46' },
               ]}
             >
-              <Text style={styles.modalTitle}>{selectedPriority}</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
+              {modalView === 'detail' && (
+                <TouchableOpacity onPress={backToList} style={styles.backButton}>
+                  <Ionicons name="arrow-back" size={24} color="#fff" />
+                </TouchableOpacity>
+              )}
+              <Text style={styles.modalTitle}>
+                {modalView === 'list' 
+                  ? (selectedPriority ? getPriorityTitle(selectedPriority) : '')
+                  : 'Detalle de tarea'
+                }
+              </Text>
+              <TouchableOpacity onPress={closeModal}>
                 <Ionicons name="close" size={24} color="#fff" />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalDescription}>
-              Gestiona tus tareas desde aquí. Selecciona una para ver más detalles y realizar cambios.
-            </Text>
+            {/* VISTA 1: LISTA DE TAREAS */}
+            {modalView === 'list' && selectedPriority && (
+              <ScrollView style={styles.modalContent}>
+                <Text style={styles.modalDescription}>
+                  Selecciona una tarea para ver más detalles
+                </Text>
 
-            <View style={{ marginTop: 16 }}>
-              <View style={[styles.modalTask, { backgroundColor: getPriorityColor() }]}>
-                <Text style={styles.modalTaskText}>Lorem ipsum dolor sit amet...</Text>
-              </View>
-              <View style={[styles.modalTask, { backgroundColor: getPriorityColor() }]}>
-                <Text style={styles.modalTaskText}>Maecenas semper sit amet...</Text>
-              </View>
-            </View>
+                {getTasksByPriority(selectedPriority).map((task) => (
+                  <TouchableOpacity
+                    key={task.id}
+                    activeOpacity={0.7}
+                    onPress={() => openTaskDetail(task)}
+                    style={[styles.taskListItem, { borderLeftColor: getPriorityColor(selectedPriority) }]}
+                  >
+                    <Text style={styles.taskListTitle}>{task.title}</Text>
+                    <Text style={styles.taskListDate}>{task.dueDate || 'Sin fecha'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
 
-            <TouchableOpacity style={[styles.modalAddButton, { backgroundColor: getPriorityColor() }]}>
-              <Ionicons name="add" size={30} color="#fff" />
-            </TouchableOpacity>
+            {/* VISTA 2: DETALLE DE TAREA */}
+            {modalView === 'detail' && selectedTask && (
+              <ScrollView style={styles.modalContent}>
+                <View style={styles.taskDetailContainer}>
+                  {/* Título y fecha */}
+                  <View style={styles.taskDetailHeader}>
+                    <Text style={styles.taskDetailTitle}>{selectedTask.title}</Text>
+                    <Text style={styles.taskDetailDate}>{selectedTask.dueDate || 'Sin fecha'}</Text>
+                  </View>
+
+                  {/* Estado */}
+                  <View style={styles.taskDetailStatus}>
+                    <View style={[
+                      styles.statusCircle,
+                      selectedTask.completed && styles.statusCircleCompleted
+                    ]}>
+                      {selectedTask.completed && (
+                        <Ionicons name="checkmark" size={16} color="#fff" />
+                      )}
+                    </View>
+                    <Text style={styles.statusText}>
+                      {selectedTask.completed ? 'Completada' : 'Pendiente'}
+                    </Text>
+                  </View>
+
+                  {/* Descripción */}
+                  {selectedTask.description && (
+                    <View style={styles.taskDetailDescription}>
+                      <Text style={styles.descriptionLabel}>Descripción:</Text>
+                      <Text style={styles.descriptionText}>
+                        {truncateText(selectedTask.description, 80)}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </ScrollView>
+            )}
           </View>
         </View>
       </Modal>
@@ -244,51 +368,99 @@ export default function HomeScreen() {
   );
 }
 
-/** Componente reutilizable */
+/** Componente PriorityGroup modificado */
 type PGProps = {
-  title: string;
+  priority: 'alta' | 'media' | 'baja';
   barColor: string;
-  cardBullets: string[];
-  chevron: 'up' | 'down';
+  tasks: Task[];
   collapsed?: boolean;
-  onOpenModal: (priority: string) => void;
+  onBarPress: () => void;
+  onTaskPress: (task: Task) => void;
 };
 
 const PriorityGroup: React.FC<PGProps> = ({
-  title,
+  priority,
   barColor,
-  cardBullets,
-  chevron,
+  tasks,
   collapsed,
-  onOpenModal,
+  onBarPress,
+  onTaskPress,
 }) => {
   const [open, setOpen] = useState(!collapsed);
+  const heightAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(heightAnim, {
+      toValue: open ? 1 : 0,
+      duration: 250,
+      useNativeDriver: false,
+    }).start();
+  }, [open]);
+
+  const getPriorityTitle = () => {
+    if (priority === 'alta') return 'Prioridad alta';
+    if (priority === 'media') return 'Prioridad media';
+    if (priority === 'baja') return 'Prioridad baja';
+    return 'Prioridad';
+  };
 
   return (
     <View style={styles.pgWrapper}>
-      <TouchableOpacity
-        onPress={() => setOpen((v) => !v)}
-        activeOpacity={0.85}
-        style={[styles.pgBar, { backgroundColor: barColor }]}
+      <View
+        style={[
+          styles.pgBar,
+          {
+            backgroundColor: barColor,
+            borderBottomLeftRadius: open ? 0 : 16,
+            borderBottomRightRadius: open ? 0 : 16,
+          },
+        ]}
       >
-        <Text style={styles.pgTitle}>{title}</Text>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color="rgba(0,0,0,0.7)" />
-      </TouchableOpacity>
+        <TouchableOpacity 
+          onPress={onBarPress} 
+          activeOpacity={0.7}
+        >
+          <Text style={styles.pgTitle}>{getPriorityTitle()}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => {
+            setOpen((v) => !v);
+          }}
+          activeOpacity={0.7}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' }}
+        >
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color="rgba(0,0,0,0.7)" />
+        </TouchableOpacity>
+      </View>
 
-      {open && (
+      <Animated.View
+        style={{
+          maxHeight: heightAnim.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, 1000],
+          }),
+          opacity: heightAnim,
+          overflow: 'hidden',
+        }}
+      >
         <View style={styles.pgCard}>
-          {cardBullets.map((t, i) => (
+          {tasks.map((task) => (
             <TouchableOpacity
-              key={i}
+              key={task.id}
               activeOpacity={0.8}
-              onPress={() => onOpenModal(title)}
+              onPress={() => onTaskPress(task)}
               style={styles.taskBox}
             >
-              <Text style={styles.pgItem}>{t}</Text>
+              <Text style={styles.pgItem}>{task.title}</Text>
             </TouchableOpacity>
           ))}
+          {tasks.length > 0 && (
+            <TouchableOpacity onPress={onBarPress} style={styles.seeAllButton}>
+              <Text style={styles.seeAllText}>Ver todas →</Text>
+            </TouchableOpacity>
+          )}
         </View>
-      )}
+      </Animated.View>
     </View>
   );
 };
@@ -324,12 +496,13 @@ const styles = StyleSheet.create({
 
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   modalCard: {
-    width: '88%',
+    width: '90%',
+    maxHeight: '80%',
     backgroundColor: '#fff',
     borderRadius: 20,
     overflow: 'hidden',
@@ -339,35 +512,113 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingVertical: 16,
   },
-  modalTitle: { color: '#fff', fontSize: 20, fontWeight: '800' },
-  modalDescription: {
+  backButton: {
+    marginRight: 12,
+  },
+  modalTitle: { 
+    color: '#fff', 
+    fontSize: 20, 
+    fontWeight: '800',
+    flex: 1,
+  },
+  modalContent: {
     padding: 20,
-    color: '#333',
+  },
+  modalDescription: {
+    color: '#64748b',
     fontSize: 14,
     textAlign: 'center',
+    marginBottom: 20,
   },
-modalTask: {
-  marginHorizontal: 20,
-  marginBottom: 10,
-  borderRadius: 12,
-  padding: 12,
+
+  // Lista de tareas
+  taskListItem: {
+    backgroundColor: '#f8fafc',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderLeftWidth: 4,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  modalTaskText: { 
-    color: '#fff', 
-    fontSize: 14, 
-    lineHeight: 18 
+  taskListTitle: {
+    fontSize: 15,
+    color: '#1e293b',
+    fontWeight: '600',
+    flex: 1,
+    marginRight: 12,
   },
-  modalAddButton: {
-  alignSelf: 'center',
-  width: 48,
-  height: 48,
-  borderRadius: 24,
-  alignItems: 'center',
-  justifyContent: 'center',
-  marginVertical: 16,
-},
+  taskListDate: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '500',
+  },
+
+  // Detalle de tarea
+  taskDetailContainer: {
+    paddingVertical: 10,
+  },
+  taskDetailHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 20,
+  },
+  taskDetailTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1e293b',
+    flex: 1,
+    marginRight: 12,
+  },
+  taskDetailDate: {
+    fontSize: 14,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  taskDetailStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+    gap: 10,
+  },
+  statusCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusCircleCompleted: {
+    backgroundColor: '#10b981',
+    borderColor: '#10b981',
+  },
+  statusText: {
+    fontSize: 14,
+    color: '#475569',
+    fontWeight: '500',
+  },
+  taskDetailDescription: {
+    backgroundColor: '#f8fafc',
+    padding: 16,
+    borderRadius: 12,
+  },
+  descriptionLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748b',
+    marginBottom: 8,
+  },
+  descriptionText: {
+    fontSize: 14,
+    color: '#334155',
+    lineHeight: 20,
+  },
 
   tabsContainer: {
     flexDirection: 'row',
@@ -415,7 +666,8 @@ modalTask: {
   pgWrapper: { marginTop: 18, paddingHorizontal: 16 },
   pgBar: {
     height: 36,
-    borderRadius: 12,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -429,9 +681,10 @@ modalTask: {
   pgTitle: { fontWeight: '700', color: 'rgba(0,0,0,0.75)' },
   pgCard: {
     backgroundColor: WHITE,
-    borderRadius: 16,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
     padding: 14,
-    marginTop: 8,
+    marginTop: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.18,
@@ -449,5 +702,15 @@ modalTask: {
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
+  },
+  seeAllButton: {
+    alignItems: 'center',
+    paddingVertical: 8,
+    marginTop: 4,
+  },
+  seeAllText: {
+    color: '#3b6cff',
+    fontWeight: '600',
+    fontSize: 14,
   },
 });

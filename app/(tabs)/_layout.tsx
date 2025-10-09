@@ -16,10 +16,12 @@ export default function TabLayout() {
         headerShown: false,
         tabBarButton: HapticTab,
         tabBarStyle:{
-          backgroundColor: 'transparent',
+          backgroundColor: 'hsla(247, 78%, 65%, 1.00)',
           position: 'absolute',
           borderTopWidth: 0,
-          elevation: 0
+          elevation: 0,
+          paddingBottom: 20,
+          height: 95,
         }
       }}>
       <Tabs.Screen
