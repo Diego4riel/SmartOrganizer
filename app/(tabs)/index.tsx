@@ -24,6 +24,7 @@ export default function HomeScreen() {
   const [selectedPriority, setSelectedPriority] = useState<'alta' | 'media' | 'baja' | null>(null);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [modalView, setModalView] = useState<'list' | 'detail'>('list'); // Vista del modal
+  const [fromList, setFromList] = useState(false);
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
@@ -49,13 +50,20 @@ export default function HomeScreen() {
   const openTaskDetail = (task: Task) => {
     setSelectedTask(task);
     setModalView('detail');
+    setFromList(true);
   };
 
   // Volver a la lista desde el detalle
-  const backToList = () => {
+const handleBackPress = () => {
+  if (fromList) {
+    // Si venís desde "Ver todas", vuelve a la lista
     setSelectedTask(null);
     setModalView('list');
-  };
+  } else {
+    // Si abriste el detalle directo desde el inicio, cierra todo
+    closeModal();
+  }
+};
 
   // Cerrar modal completamente
   const closeModal = () => {
@@ -239,6 +247,7 @@ export default function HomeScreen() {
               onTaskPress={(task) => {
                 setSelectedTask(task);
                 setModalView('detail');
+                setFromList(false);
                 setModalVisible(true);
               }}
             />
@@ -288,7 +297,7 @@ export default function HomeScreen() {
               ]}
             >
               {modalView === 'detail' && (
-                <TouchableOpacity onPress={backToList} style={styles.backButton}>
+                <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
                   <Ionicons name="arrow-back" size={24} color="#fff" />
                 </TouchableOpacity>
               )}
