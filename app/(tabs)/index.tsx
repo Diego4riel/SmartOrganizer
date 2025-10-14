@@ -1,3 +1,4 @@
+import { Task, getTasksByPriority } from '@/constants/taskData';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -5,16 +6,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-
-// Tipo para las tareas con campos adicionales
-type Task = {
-  id: string;
-  title: string;
-  description?: string;
-  priority: 'alta' | 'media' | 'baja';
-  dueDate?: string;
-  completed?: boolean;
-};
 
 /* Pantalla principal */
 export default function HomeScreen() {
@@ -24,20 +15,8 @@ export default function HomeScreen() {
   const [selectedPriority, setSelectedPriority] = useState<'alta' | 'media' | 'baja' | null>(null);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [modalView, setModalView] = useState<'list' | 'detail'>('list'); // Vista del modal
-  const [fromList, setFromList] = useState(false);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-
-  // Todas las tareas (simuladas - después vendrán de SQLite)
-  const allTasks: Task[] = [
-    { id: '1', title: 'Terminar el informe para mañana', description: 'Completar las secciones pendientes del informe trimestral y enviar al equipo', priority: 'alta', dueDate: '18 Sep', completed: false },
-    { id: '2', title: 'Reunión con el equipo de desarrollo a las 15:00', description: 'Discutir avances del sprint actual y planificar próximas tareas', priority: 'alta', dueDate: '17 Sep', completed: false },
-    { id: '3', title: 'Preparar presentación cliente', description: 'Diseñar slides y preparar demo del producto', priority: 'alta', dueDate: '19 Sep', completed: false },
-    { id: '4', title: 'Enviar reporte de ventas', description: 'Compilar datos del último trimestre y generar gráficos', priority: 'alta', dueDate: '18 Sep', completed: false },
-    { id: '5', title: 'Revisar avances del diseño de interfaz', description: 'Validar mockups y dar feedback al equipo de diseño', priority: 'media', dueDate: '20 Sep', completed: false },
-    { id: '6', title: 'Actualizar documentación', description: 'Agregar nuevas funcionalidades al manual de usuario', priority: 'media', dueDate: '22 Sep', completed: false },
-    { id: '7', title: 'Leer artículo sobre productividad', description: 'Revisar artículo recomendado sobre metodologías ágiles', priority: 'baja', dueDate: '25 Sep', completed: false },
-  ];
 
   // Función para abrir modal con lista de tareas de una prioridad
   const openPriorityModal = (priority: 'alta' | 'media' | 'baja') => {
@@ -50,20 +29,13 @@ export default function HomeScreen() {
   const openTaskDetail = (task: Task) => {
     setSelectedTask(task);
     setModalView('detail');
-    setFromList(true);
   };
 
   // Volver a la lista desde el detalle
-const handleBackPress = () => {
-  if (fromList) {
-    // Si venís desde "Ver todas", vuelve a la lista
+  const backToList = () => {
     setSelectedTask(null);
     setModalView('list');
-  } else {
-    // Si abriste el detalle directo desde el inicio, cierra todo
-    closeModal();
-  }
-};
+  };
 
   // Cerrar modal completamente
   const closeModal = () => {
@@ -92,8 +64,8 @@ const handleBackPress = () => {
   };
 
   // Filtrar tareas por prioridad
-  const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') => {
-    return allTasks.filter(task => task.priority === priority);
+  const getTasksByPriorityLocal = (priority: 'alta' | 'media' | 'baja') => {
+    return getTasksByPriority(priority);
   };
 
   // Truncar descripción
@@ -237,17 +209,16 @@ const handleBackPress = () => {
             </View>
           </View>
 
-          {/* PRIORIDADES */}
+            {/* PRIORIDADES */}
           <Animatable.View key={selectedDay} animation="fadeIn" duration={250}>
             <PriorityGroup
               priority="alta"
               barColor="#d94e46ff"
-              tasks={getTasksByPriority('alta').slice(0, 3)} // Primeras 3
+              tasks={getTasksByPriorityLocal('alta').slice(0, 3)} // Primeras 3
               onBarPress={() => openPriorityModal('alta')}
               onTaskPress={(task) => {
                 setSelectedTask(task);
                 setModalView('detail');
-                setFromList(false);
                 setModalVisible(true);
               }}
             />
@@ -255,7 +226,7 @@ const handleBackPress = () => {
             <PriorityGroup
               priority="media"
               barColor="#e4d071"
-              tasks={getTasksByPriority('media').slice(0, 3)}
+              tasks={getTasksByPriorityLocal('media').slice(0, 3)}
               onBarPress={() => openPriorityModal('media')}
               onTaskPress={(task) => {
                 setSelectedTask(task);
@@ -267,7 +238,7 @@ const handleBackPress = () => {
             <PriorityGroup
               priority="baja"
               barColor="#8fd194"
-              tasks={getTasksByPriority('baja').slice(0, 3)}
+              tasks={getTasksByPriorityLocal('baja').slice(0, 3)}
               collapsed
               onBarPress={() => openPriorityModal('baja')}
               onTaskPress={(task) => {
@@ -297,7 +268,7 @@ const handleBackPress = () => {
               ]}
             >
               {modalView === 'detail' && (
-                <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
+                <TouchableOpacity onPress={backToList} style={styles.backButton}>
                   <Ionicons name="arrow-back" size={24} color="#fff" />
                 </TouchableOpacity>
               )}
@@ -319,7 +290,7 @@ const handleBackPress = () => {
                   Selecciona una tarea para ver más detalles
                 </Text>
 
-                {getTasksByPriority(selectedPriority).map((task) => (
+                {getTasksByPriorityLocal(selectedPriority).map((task) => (
                   <TouchableOpacity
                     key={task.id}
                     activeOpacity={0.7}
@@ -327,7 +298,7 @@ const handleBackPress = () => {
                     style={[styles.taskListItem, { borderLeftColor: getPriorityColor(selectedPriority) }]}
                   >
                     <Text style={styles.taskListTitle}>{task.title}</Text>
-                    <Text style={styles.taskListDate}>{task.dueDate || 'Sin fecha'}</Text>
+                    <Text style={styles.taskListDate}>{task.dueDate} {task.dueMonth}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
@@ -340,7 +311,7 @@ const handleBackPress = () => {
                   {/* Título y fecha */}
                   <View style={styles.taskDetailHeader}>
                     <Text style={styles.taskDetailTitle}>{selectedTask.title}</Text>
-                    <Text style={styles.taskDetailDate}>{selectedTask.dueDate || 'Sin fecha'}</Text>
+                    <Text style={styles.taskDetailDate}>{selectedTask.dueDate} {selectedTask.dueMonth}</Text>
                   </View>
 
                   {/* Estado */}
