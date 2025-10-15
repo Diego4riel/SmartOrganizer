@@ -10,10 +10,14 @@ import {
   contarTareasPorEstado,
   convertirFechaADB,
   convertirTareaDBaTask,
-  crearTarea, exportarBaseDeDatos, obtenerTodasLasTareas
+  crearTarea,
+  ensureDatabaseLoaded,
+  exportarBaseDeDatos,
+  initDatabase,
+  obtenerTodasLasTareas
 } from '../../src/database/database';
 
-// Tipo para las tareas con campos adicionales
+// Tipo para las tareas
 type Task = {
   id: string;
   title: string;
@@ -23,7 +27,6 @@ type Task = {
   completed?: boolean;
 };
 
-/* Pantalla principal */
 export default function HomeScreen() {
   const [selectedDay, setSelectedDay] = useState('Lu');
   const [selectedSection, setSelectedSection] = useState('todo');
@@ -32,30 +35,49 @@ export default function HomeScreen() {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [modalView, setModalView] = useState<'list' | 'detail' | 'add'>('list');
   const [fromList, setFromList] = useState(false);
+  const [dbReady, setDbReady] = useState(false); // 👈 NUEVO
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  // Estados para el formulario de nueva tarea
+  // Estados para formulario
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDescription, setNewTaskDescription] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<'alta' | 'media' | 'baja'>('media');
   const [newTaskDate, setNewTaskDate] = useState('');
 
-  // Estado para las tareas desde la base de datos
+  // Estado para tareas
   const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [taskCounts, setTaskCounts] = useState({ porHacer: 0, enCurso: 0, finalizadas: 0 });
 
-  // Cargar tareas desde la base de datos
+  // =============================
+  // 🔹 Inicializar Base de Datos
+  // =============================
+useEffect(() => {
+  const init = async () => {
+    console.log('Inicializando base de datos...');
+    const database = await ensureDatabaseLoaded();
+    if (database) {
+      initDatabase(); // ahora sí, ya existe la conexión
+      setDbReady(true);
+      console.log('✅ Base de datos lista para usarse');
+    }
+  };
+  init();
+}, []);
+
+
+  // =============================
+  // 🔹 Cargar tareas una vez lista la DB
+  // =============================
   const cargarTareas = () => {
     try {
       const tareasDB = obtenerTodasLasTareas();
       const tareasConvertidas = tareasDB.map(convertirTareaDBaTask);
       setAllTasks(tareasConvertidas);
-      
-      // Actualizar contadores
+
       const conteos = contarTareasPorEstado();
       setTaskCounts(conteos);
-      
+
       console.log('Tareas cargadas:', tareasConvertidas.length);
     } catch (error) {
       console.error('Error al cargar tareas:', error);
@@ -63,18 +85,29 @@ export default function HomeScreen() {
     }
   };
 
-  // Cargar tareas al montar el componente y cuando regrese a esta pantalla
   useFocusEffect(
     useCallback(() => {
-      cargarTareas();
-    }, [])
+      if (dbReady) {
+        cargarTareas();
+      }
+    }, [dbReady])
   );
-  // Verificar que las tareas se guardan correctamente en la base local
-useEffect(() => {
-  const tareas = obtenerTodasLasTareas();
-  console.log('Tareas en BD:', tareas);
-}, []);
 
+  useEffect(() => {
+    if (dbReady) {
+      const tareas = obtenerTodasLasTareas();
+      console.log('Tareas en BD:', tareas);
+    }
+  }, [dbReady]);
+
+  // Mostrar loading si la DB aún no está lista
+  if (!dbReady) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#3b6cff' }}>
+        <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600' }}>Cargando base de datos...</Text>
+      </View>
+    );
+  }
 
   // Función para abrir el formulario de agregar tarea
   const openAddTaskModal = () => {

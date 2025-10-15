@@ -1,9 +1,74 @@
-import * as FileSystem from 'expo-file-system';
-import * as SQLite from 'expo-sqlite';
-const db = SQLite.openDatabaseSync('smart_organizer.db');
+// 📁 src/database/database.ts
 
-// Inicializar la base de datos
+import { Asset } from 'expo-asset';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as SQLite from 'expo-sqlite';
+
+// ===============================
+// 🧩 CONFIGURACIÓN PRINCIPAL
+// ===============================
+const DB_NAME = 'smart_organizer.db';
+let db: SQLite.SQLiteDatabase | null = null;
+
+// ===============================
+// 🧠 COPIA INICIAL DE LA BASE EXISTENTE (DESDE ASSETS)
+// ===============================
+// ✅ Modifica esto en database.ts
+export const ensureDatabaseLoaded = async (): Promise<SQLite.SQLiteDatabase> => {
+  try {
+    const sqliteDir = FileSystem.documentDirectory + 'SQLite/';
+    const dbPath = sqliteDir + DB_NAME;
+
+    const folderInfo = await FileSystem.getInfoAsync(sqliteDir);
+    if (!folderInfo.exists) await FileSystem.makeDirectoryAsync(sqliteDir);
+
+    const fileInfo = await FileSystem.getInfoAsync(dbPath);
+
+    if (!fileInfo.exists) {
+      console.log('📦 Copiando base de datos inicial desde assets...');
+      const asset = Asset.fromModule(require('../../assets/database/smart_organizer.db'));
+      await asset.downloadAsync();
+      await FileSystem.copyAsync({ from: asset.localUri!, to: dbPath });
+      console.log('✅ Base copiada correctamente al sandbox.');
+    } else {
+      console.log('📂 Base de datos ya existente en sandbox');
+    }
+
+    const dbInstance = SQLite.openDatabaseSync(DB_NAME);
+    db = dbInstance;
+    console.log('✅ Conexión a la base de datos establecida');
+    return dbInstance;
+  } catch (error) {
+    console.error('❌ Error al preparar la base de datos:', error);
+    throw error;
+  }
+};
+
+
+// ===============================
+// ⚙️ FUNCIONES DE EXPORTACIÓN
+// ===============================
+export const exportarBaseDeDatos = async () => {
+  try {
+    const origen = FileSystem.documentDirectory + 'SQLite/' + DB_NAME;
+    const destino = FileSystem.cacheDirectory + 'smart_organizer_export.db';
+    await FileSystem.copyAsync({ from: origen, to: destino });
+    console.log('✅ Base exportada correctamente');
+    console.log('📂 Archivo guardado en:', destino);
+  } catch (error) {
+    console.error('❌ Error al exportar BD:', error);
+  }
+};
+
+// ===============================
+// 📦 INICIALIZACIÓN DE TABLAS (solo si no existe)
+// ===============================
 export const initDatabase = () => {
+  if (!db) {
+    console.error('❌ Base de datos no inicializada. Llamá primero a ensureDatabaseLoaded()');
+    return;
+  }
+
   try {
     db.execSync(`
       CREATE TABLE IF NOT EXISTS tareas (
@@ -16,28 +81,15 @@ export const initDatabase = () => {
         terminada INTEGER DEFAULT 0
       );
     `);
-    console.log('Base de datos inicializada correctamente');
+    console.log('🧱 Tabla "tareas" verificada correctamente');
   } catch (error) {
     console.error('Error al inicializar la base de datos:', error);
   }
 };
 
-export const exportarBaseDeDatos = async () => {
-  try {
-    const fs: any = FileSystem;
-    const origen = fs.documentDirectory + 'SQLite/smart_organizer.db';
-    const destino = fs.cacheDirectory + 'smart_organizer_export.db';
-
-    await fs.copyAsync({ from: origen, to: destino });
-    console.log('✅ Base exportada correctamente');
-    console.log('📂 Archivo guardado en carpeta pública (cacheDirectory):', destino);
-  } catch (error) {
-    console.error('❌ Error al exportar BD:', error);
-  }
-};
-
-
-// Tipo de tarea según tu estructura
+// ===============================
+// 🧩 MODELOS Y OPERACIONES CRUD
+// ===============================
 export type TareaDB = {
   id: number;
   titulo: string;
@@ -45,10 +97,10 @@ export type TareaDB = {
   prioridad: 'alta' | 'media' | 'baja';
   fechavencimiento: string | null;
   fechainicio: string | null;
-  terminada: number; // 0 = false, 1 = true
+  terminada: number;
 };
 
-// CREAR una nueva tarea
+// Crear una nueva tarea
 export const crearTarea = (
   titulo: string,
   descripcion: string,
@@ -56,16 +108,18 @@ export const crearTarea = (
   fechavencimiento: string,
   fechainicio: string = new Date().toISOString().split('T')[0]
 ): TareaDB | null => {
+  if (!db) {
+    console.error('❌ La base de datos no está inicializada');
+    return null;
+  }
+
   try {
     const result = db.runSync(
-      `INSERT INTO tareas (titulo, descripcion, prioridad, fechavencimiento, fechainicio, terminada) 
+      `INSERT INTO tareas (titulo, descripcion, prioridad, fechavencimiento, fechainicio, terminada)
        VALUES (?, ?, ?, ?, ?, 0)`,
       [titulo, descripcion, prioridad, fechavencimiento, fechainicio]
     );
-
-    console.log('Tarea creada con ID:', result.lastInsertRowId);
-
-    // Retornar la tarea recién creada
+    console.log('🆕 Tarea creada con ID:', result.lastInsertRowId);
     return obtenerTareaPorId(result.lastInsertRowId);
   } catch (error) {
     console.error('Error al crear tarea:', error);
@@ -73,13 +127,11 @@ export const crearTarea = (
   }
 };
 
-// OBTENER una tarea por ID
+// Obtener tarea por ID
 export const obtenerTareaPorId = (id: number): TareaDB | null => {
+  if (!db) return null;
   try {
-    const result = db.getFirstSync<TareaDB>(
-      'SELECT * FROM tareas WHERE id = ?',
-      [id]
-    );
+    const result = db.getFirstSync<TareaDB>('SELECT * FROM tareas WHERE id = ?', [id]);
     return result || null;
   } catch (error) {
     console.error('Error al obtener tarea por ID:', error);
@@ -87,12 +139,11 @@ export const obtenerTareaPorId = (id: number): TareaDB | null => {
   }
 };
 
-// OBTENER todas las tareas
+// Obtener todas las tareas
 export const obtenerTodasLasTareas = (): TareaDB[] => {
+  if (!db) return [];
   try {
-    const tareas = db.getAllSync<TareaDB>(
-      'SELECT * FROM tareas ORDER BY fechavencimiento ASC'
-    );
+    const tareas = db.getAllSync<TareaDB>('SELECT * FROM tareas ORDER BY fechavencimiento ASC');
     return tareas;
   } catch (error) {
     console.error('Error al obtener todas las tareas:', error);
@@ -100,35 +151,35 @@ export const obtenerTodasLasTareas = (): TareaDB[] => {
   }
 };
 
-// OBTENER tareas por prioridad
+// Obtener tareas por prioridad
 export const obtenerTareasPorPrioridad = (prioridad: 'alta' | 'media' | 'baja'): TareaDB[] => {
+  if (!db) return [];
   try {
-    const tareas = db.getAllSync<TareaDB>(
+    return db.getAllSync<TareaDB>(
       'SELECT * FROM tareas WHERE prioridad = ? ORDER BY fechavencimiento ASC',
       [prioridad]
     );
-    return tareas;
   } catch (error) {
     console.error('Error al obtener tareas por prioridad:', error);
     return [];
   }
 };
 
-// OBTENER tareas por estado (terminada o no)
+// Obtener tareas por estado
 export const obtenerTareasPorEstado = (terminada: boolean): TareaDB[] => {
+  if (!db) return [];
   try {
-    const tareas = db.getAllSync<TareaDB>(
+    return db.getAllSync<TareaDB>(
       'SELECT * FROM tareas WHERE terminada = ? ORDER BY fechavencimiento ASC',
       [terminada ? 1 : 0]
     );
-    return tareas;
   } catch (error) {
     console.error('Error al obtener tareas por estado:', error);
     return [];
   }
 };
 
-// ACTUALIZAR una tarea
+// Actualizar tarea
 export const actualizarTarea = (
   id: number,
   datos: {
@@ -139,42 +190,22 @@ export const actualizarTarea = (
     terminada?: boolean;
   }
 ): boolean => {
+  if (!db) return false;
   try {
     const campos: string[] = [];
     const valores: any[] = [];
 
-    if (datos.titulo !== undefined) {
-      campos.push('titulo = ?');
-      valores.push(datos.titulo);
-    }
-    if (datos.descripcion !== undefined) {
-      campos.push('descripcion = ?');
-      valores.push(datos.descripcion);
-    }
-    if (datos.prioridad !== undefined) {
-      campos.push('prioridad = ?');
-      valores.push(datos.prioridad);
-    }
-    if (datos.fechavencimiento !== undefined) {
-      campos.push('fechavencimiento = ?');
-      valores.push(datos.fechavencimiento);
-    }
-    if (datos.terminada !== undefined) {
-      campos.push('terminada = ?');
-      valores.push(datos.terminada ? 1 : 0);
-    }
+    if (datos.titulo) { campos.push('titulo = ?'); valores.push(datos.titulo); }
+    if (datos.descripcion) { campos.push('descripcion = ?'); valores.push(datos.descripcion); }
+    if (datos.prioridad) { campos.push('prioridad = ?'); valores.push(datos.prioridad); }
+    if (datos.fechavencimiento) { campos.push('fechavencimiento = ?'); valores.push(datos.fechavencimiento); }
+    if (datos.terminada !== undefined) { campos.push('terminada = ?'); valores.push(datos.terminada ? 1 : 0); }
 
-    if (campos.length === 0) {
-      console.log('No hay campos para actualizar');
-      return false;
-    }
+    if (!campos.length) return false;
 
     valores.push(id);
-
-    const query = `UPDATE tareas SET ${campos.join(', ')} WHERE id = ?`;
-    db.runSync(query, valores);
-
-    console.log('Tarea actualizada:', id);
+    db.runSync(`UPDATE tareas SET ${campos.join(', ')} WHERE id = ?`, valores);
+    console.log('✏️ Tarea actualizada:', id);
     return true;
   } catch (error) {
     console.error('Error al actualizar tarea:', error);
@@ -182,26 +213,25 @@ export const actualizarTarea = (
   }
 };
 
-// MARCAR tarea como terminada/no terminada
+// Alternar estado de tarea
 export const toggleTareaTerminada = (id: number, terminada: boolean): boolean => {
+  if (!db) return false;
   try {
-    db.runSync(
-      'UPDATE tareas SET terminada = ? WHERE id = ?',
-      [terminada ? 1 : 0, id]
-    );
-    console.log('Estado de tarea actualizado:', id);
+    db.runSync('UPDATE tareas SET terminada = ? WHERE id = ?', [terminada ? 1 : 0, id]);
+    console.log('🔁 Estado actualizado:', id);
     return true;
   } catch (error) {
-    console.error('Error al actualizar estado de tarea:', error);
+    console.error('Error al actualizar estado:', error);
     return false;
   }
 };
 
-// ELIMINAR una tarea
+// Eliminar tarea
 export const eliminarTarea = (id: number): boolean => {
+  if (!db) return false;
   try {
     db.runSync('DELETE FROM tareas WHERE id = ?', [id]);
-    console.log('Tarea eliminada:', id);
+    console.log('🗑️ Tarea eliminada:', id);
     return true;
   } catch (error) {
     console.error('Error al eliminar tarea:', error);
@@ -209,11 +239,12 @@ export const eliminarTarea = (id: number): boolean => {
   }
 };
 
-// ELIMINAR todas las tareas
+// Eliminar todas
 export const eliminarTodasLasTareas = (): boolean => {
+  if (!db) return false;
   try {
     db.runSync('DELETE FROM tareas');
-    console.log('Todas las tareas eliminadas');
+    console.log('🗑️ Todas las tareas eliminadas');
     return true;
   } catch (error) {
     console.error('Error al eliminar todas las tareas:', error);
@@ -221,57 +252,43 @@ export const eliminarTodasLasTareas = (): boolean => {
   }
 };
 
-// CONTAR tareas por estado
+// Contar tareas por estado
 export const contarTareasPorEstado = (): { porHacer: number; enCurso: number; finalizadas: number } => {
+  if (!db) return { porHacer: 0, enCurso: 0, finalizadas: 0 };
   try {
-    const total = db.getFirstSync<{ count: number }>(
-      'SELECT COUNT(*) as count FROM tareas WHERE terminada = 0'
-    );
-    const finalizadas = db.getFirstSync<{ count: number }>(
-      'SELECT COUNT(*) as count FROM tareas WHERE terminada = 1'
-    );
-
-    // Por ahora, asumimos que "en curso" son las que tienen fecha de inicio y no están terminadas
-    return {
-      porHacer: total?.count || 0,
-      enCurso: 0, // Puedes ajustar esta lógica según tus necesidades
-      finalizadas: finalizadas?.count || 0,
-    };
+    const total = db.getFirstSync<{ count: number }>('SELECT COUNT(*) as count FROM tareas WHERE terminada = 0');
+    const finalizadas = db.getFirstSync<{ count: number }>('SELECT COUNT(*) as count FROM tareas WHERE terminada = 1');
+    return { porHacer: total?.count || 0, enCurso: 0, finalizadas: finalizadas?.count || 0 };
   } catch (error) {
     console.error('Error al contar tareas:', error);
     return { porHacer: 0, enCurso: 0, finalizadas: 0 };
   }
 };
 
-// Función auxiliar para convertir TareaDB al formato usado en el componente
-export const convertirTareaDBaTask = (tareaDB: TareaDB) => {
-  return {
-    id: tareaDB.id.toString(),
-    title: tareaDB.titulo,
-    description: tareaDB.descripcion || undefined,
-    priority: tareaDB.prioridad,
-    dueDate: tareaDB.fechavencimiento 
-      ? formatearFecha(tareaDB.fechavencimiento) 
-      : undefined,
-    completed: tareaDB.terminada === 1,
-  };
-};
+// ===============================
+// 🔄 UTILIDADES
+// ===============================
+export const convertirTareaDBaTask = (tareaDB: TareaDB) => ({
+  id: tareaDB.id.toString(),
+  title: tareaDB.titulo,
+  description: tareaDB.descripcion || undefined,
+  priority: tareaDB.prioridad,
+  dueDate: tareaDB.fechavencimiento ? formatearFecha(tareaDB.fechavencimiento) : undefined,
+  completed: tareaDB.terminada === 1,
+});
 
-// Formatear fecha de YYYY-MM-DD a "DD MMM"
 const formatearFecha = (fecha: string): string => {
   const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   const [year, month, day] = fecha.split('-');
   return `${parseInt(day)} ${meses[parseInt(month) - 1]}`;
 };
 
-// Convertir fecha del formato "DD MMM" a "YYYY-MM-DD"
 export const convertirFechaADB = (fechaStr: string): string => {
-  const meses: { [key: string]: string } = {
-    'Ene': '01', 'Feb': '02', 'Mar': '03', 'Abr': '04',
-    'May': '05', 'Jun': '06', 'Jul': '07', 'Ago': '08',
-    'Sep': '09', 'Oct': '10', 'Nov': '11', 'Dic': '12'
+  const meses: Record<string, string> = {
+    Ene: '01', Feb: '02', Mar: '03', Abr: '04',
+    May: '05', Jun: '06', Jul: '07', Ago: '08',
+    Sep: '09', Oct: '10', Nov: '11', Dic: '12'
   };
-  
   const partes = fechaStr.trim().split(' ');
   if (partes.length === 2) {
     const dia = partes[0].padStart(2, '0');
@@ -279,7 +296,5 @@ export const convertirFechaADB = (fechaStr: string): string => {
     const año = new Date().getFullYear();
     return `${año}-${mes}-${dia}`;
   }
-  
-  // Si no se puede convertir, retorna fecha actual
   return new Date().toISOString().split('T')[0];
 };
