@@ -1,28 +1,89 @@
+
 import { getTasksByDate } from '@/constants/taskData';
+import { useDateContext } from '@/contexts/DateContext';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function CalendarScreen() {
   const router = useRouter();
-  const [selectedDate, setSelectedDate] = useState(24);
+  const { selectedDate, setSelectedDate } = useDateContext();
+  
+  const [currentMonth, setCurrentMonth] = useState(selectedDate.getMonth());
+  const [currentYear, setCurrentYear] = useState(selectedDate.getFullYear());
 
+  const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 
+                      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  
   const daysOfWeek = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
-  const daysInMonth = [ 
-    { day: 29, isCurrentMonth: false },
-    { day: 30, isCurrentMonth: false },
-    { day: 31, isCurrentMonth: false },
-    ...Array.from({ length: 30 }, (_, i) => ({ day: i + 1, isCurrentMonth: true })),
-    { day: 1, isCurrentMonth: false },
-    { day: 2, isCurrentMonth: false },
-  ];
+  // Sincronizar mes actual cuando cambia la fecha seleccionada desde otra pantalla
+  useEffect(() => {
+    setCurrentMonth(selectedDate.getMonth());
+    setCurrentYear(selectedDate.getFullYear());
+  }, [selectedDate]);
 
-  // Obtener tareas del día seleccionado agrupadas por prioridad
-  const tasksForSelectedDate = getTasksByDate(selectedDate);
+  const goToPreviousMonth = () => {
+    if (currentMonth === 0) {
+      setCurrentMonth(11);
+      setCurrentYear(currentYear - 1);
+    } else {
+      setCurrentMonth(currentMonth - 1);
+    }
+  };
+
+  const goToNextMonth = () => {
+    if (currentMonth === 11) {
+      setCurrentMonth(0);
+      setCurrentYear(currentYear + 1);
+    } else {
+      setCurrentMonth(currentMonth + 1);
+    }
+  };
+
+  // Calcular días del mes actual
+  const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
+  const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
+
+  // Días del mes anterior
+  const daysInPrevMonth = new Date(currentYear, currentMonth, 0).getDate();
+  const prevMonthDays = Array.from(
+    { length: adjustedFirstDay },
+    (_, i) => ({ day: daysInPrevMonth - adjustedFirstDay + i + 1, isCurrentMonth: false })
+  );
+
+  // Días del mes actual
+  const currentMonthDays = Array.from(
+    { length: daysInCurrentMonth },
+    (_, i) => ({ day: i + 1, isCurrentMonth: true })
+  );
+
+  // Días del siguiente mes
+  const totalDays = prevMonthDays.length + currentMonthDays.length;
+  const nextMonthDaysCount = totalDays % 7 === 0 ? 0 : 7 - (totalDays % 7);
+  const nextMonthDays = Array.from(
+    { length: nextMonthDaysCount },
+    (_, i) => ({ day: i + 1, isCurrentMonth: false })
+  );
+
+  const daysInMonth = [...prevMonthDays, ...currentMonthDays, ...nextMonthDays];
+
+  // Obtener fecha actual
+  const now = new Date();
+  const todayDay = now.getDate();
+  const todayMonth = now.getMonth();
+  const todayYear = now.getFullYear();
+
+  // Obtener tareas del día seleccionado
+  const tasksForSelectedDate = getTasksByDate(
+    selectedDate.getDate(),
+    selectedDate.getMonth(),
+    selectedDate.getFullYear()
+  );
   
   const tasksByPriority = {
     alta: tasksForSelectedDate.filter(t => t.priority === 'alta'),
@@ -30,12 +91,17 @@ export default function CalendarScreen() {
     baja: tasksForSelectedDate.filter(t => t.priority === 'baja'),
   };
 
-  // Función para obtener el color según prioridad
   const getPriorityColor = (priority: 'alta' | 'media' | 'baja') => {
     if (priority === 'alta') return '#d94e46';
     if (priority === 'media') return '#e4d071';
     if (priority === 'baja') return '#8fd194';
     return '#d94e46';
+  };
+
+  // Manejar selección de día
+  const handleDayPress = (day: number) => {
+    const newDate = new Date(currentYear, currentMonth, day);
+    setSelectedDate(newDate);
   };
 
   return (
@@ -51,8 +117,18 @@ export default function CalendarScreen() {
           <TouchableOpacity onPress={() => router.back()} style={styles.menuButton}>
             <Ionicons name="arrow-back" size={26} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.monthTitle}>Septiembre</Text>
-          <View style={styles.headerSpace} />
+          <View style={styles.monthTitleContainer}>
+            <View style={styles.monthNavigation}>
+              <TouchableOpacity onPress={goToPreviousMonth} style={styles.navButton}>
+                <Ionicons name="chevron-back" size={20} color="#fff" />
+              </TouchableOpacity>
+              <Text style={styles.monthTitle}>{monthNames[currentMonth]} {currentYear}</Text>
+              <TouchableOpacity onPress={goToNextMonth} style={styles.navButton}>
+                <Ionicons name="chevron-forward" size={20} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <View style={styles.menuButton} />
         </View>
 
         {/* CALENDARIO */}
@@ -73,16 +149,24 @@ export default function CalendarScreen() {
           {/* Días */}
           <View style={styles.daysGrid}>
             {daysInMonth.map((item, index) => {
-              const isSelected = item.day === selectedDate && item.isCurrentMonth;
-              const isToday = item.day === 24 && item.isCurrentMonth;
+              const isSelected = 
+                item.day === selectedDate.getDate() && 
+                currentMonth === selectedDate.getMonth() &&
+                currentYear === selectedDate.getFullYear() &&
+                item.isCurrentMonth;
+              
+              const isToday = 
+                item.day === todayDay && 
+                currentMonth === todayMonth && 
+                currentYear === todayYear && 
+                item.isCurrentMonth;
               
               // Obtener tareas del día
-              const dayTasks = item.isCurrentMonth ? getTasksByDate(item.day) : [];
+              const dayTasks = item.isCurrentMonth ? getTasksByDate(item.day, currentMonth, currentYear) : [];
               const hasAlta = dayTasks.some(t => t.priority === 'alta');
               const hasMedia = dayTasks.some(t => t.priority === 'media');
               const hasBaja = dayTasks.some(t => t.priority === 'baja');
               
-              // Crear array de colores de puntos
               const priorityDots = [];
               if (hasAlta) priorityDots.push('#d94e46');
               if (hasMedia) priorityDots.push('#e4d071');
@@ -92,7 +176,7 @@ export default function CalendarScreen() {
                 <TouchableOpacity
                   key={index}
                   style={styles.dayCell}
-                  onPress={() => item.isCurrentMonth && setSelectedDate(item.day)}
+                  onPress={() => item.isCurrentMonth && handleDayPress(item.day)}
                   activeOpacity={0.7}
                 >
                   <View
@@ -136,8 +220,10 @@ export default function CalendarScreen() {
         >
           {/* Fecha seleccionada */}
           <View style={styles.selectedDateHeader}>
-            <Text style={styles.selectedDateNumber}>{selectedDate}</Text>
-            <Text style={styles.selectedDateDay}>Sep</Text>
+            <Text style={styles.selectedDateNumber}>{selectedDate.getDate()}</Text>
+            <Text style={styles.selectedDateDay}>
+              {monthNames[selectedDate.getMonth()].slice(0, 3)}
+            </Text>
           </View>
 
           {/* Mostrar mensaje si no hay tareas */}
@@ -235,12 +321,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  monthTitleContainer: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  monthNavigation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  navButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   monthTitle: {
     fontSize: 22,
     fontWeight: '800',
     color: '#fff',
+    minWidth: 180,
+    textAlign: 'center',
   },
-  headerSpace: { width: 40 },
 
   calendarCard: {
     backgroundColor: '#fff',

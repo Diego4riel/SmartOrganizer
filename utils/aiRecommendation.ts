@@ -14,29 +14,84 @@ export type Recommendation = {
 /**
  * Sistema de recomendaciones basado en reglas deterministas
  * Según la tesis: prioriza por fecha de vencimiento, esfuerzo estimado y antigüedad
+ * @param forceTask - Si es true, siempre devuelve una tarea ignorando descansos
  */
 export function getSmartRecommendation(
   tasks: Task[],
   currentHour: number,
-  currentDay: number
+  currentDay: number,
+  forceTask: boolean = false
 ): Recommendation {
   // Filtrar solo tareas pendientes
   const pendingTasks = tasks.filter(
     (task) => task.status === 'todo' && !task.completed
   );
 
-  // REGLA 1: Detectar si es hora de descanso (22:00 - 06:00)
-  if (currentHour >= 22 || currentHour < 6) {
-    return {
-      type: 'rest',
-      title: '😴 Hora de descansar',
-      description: 'Es momento de dormir para mantener tu productividad',
-      reason: 'Las horas de sueño adecuadas son fundamentales para tu bienestar y rendimiento',
-      icon: 'moon',
-    };
+  // Si forceTask es false, aplicar reglas de descanso normales
+  if (!forceTask) {
+    // REGLA 1: Detectar si es hora de descanso (22:00 - 06:00)
+    if (currentHour >= 22 || currentHour < 6) {
+      return {
+        type: 'rest',
+        title: '😴 Hora de descansar',
+        description: 'Es momento de dormir para mantener tu productividad',
+        reason: 'Las horas de sueño adecuadas son fundamentales para tu bienestar y rendimiento',
+        icon: 'moon',
+      };
+    }
+
+    // REGLA 2: Si no hay tareas pendientes
+    if (pendingTasks.length === 0) {
+      return {
+        type: 'break',
+        title: '🎉 ¡Todo listo!',
+        description: 'No tienes tareas pendientes por ahora',
+        reason: 'Aprovecha para descansar o planificar nuevas actividades',
+        icon: 'checkmark-done-circle',
+      };
+    }
+
+    // Calcular carga de trabajo total para hoy
+    const tasksToday = pendingTasks.filter((task) => task.dueDate === currentDay);
+    const totalMinutesToday = tasksToday.reduce(
+      (sum, task) => sum + (task.estimatedTime || 30),
+      0
+    );
+
+    // REGLA 3: Detectar sobrecarga (más de 6 horas de trabajo)
+    if (totalMinutesToday > 360) {
+      // Si es tarde (después de las 18:00) y hay sobrecarga
+      if (currentHour >= 18) {
+        return {
+          type: 'break',
+          title: '☕ Toma un respiro',
+          description: 'Has trabajado suficiente por hoy',
+          reason: `Tienes ${Math.round(totalMinutesToday / 60)} horas de tareas. Es momento de descansar para evitar el agotamiento`,
+          icon: 'cafe',
+        };
+      }
+    }
+
+    // REGLA 4: Sugerir descanso si es mediodía (12:00 - 14:00)
+    if (currentHour >= 12 && currentHour < 14 && tasksToday.length > 2) {
+      const quickTasks = tasksToday.filter(
+        (task) => task.effort === 'rapida' && (task.estimatedTime || 30) <= 20
+      );
+      
+      if (quickTasks.length === 0) {
+        return {
+          type: 'break',
+          title: '🍽️ Hora de almorzar',
+          description: 'Toma un descanso para recargar energías',
+          reason: 'Un buen almuerzo te ayudará a mantener tu concentración',
+          icon: 'restaurant',
+        };
+      }
+    }
   }
 
-  // REGLA 2: Si no hay tareas pendientes
+  // Si llegamos aquí (forceTask = true O pasó todas las reglas de descanso)
+  // Verificar que haya tareas disponibles
   if (pendingTasks.length === 0) {
     return {
       type: 'break',
@@ -45,44 +100,6 @@ export function getSmartRecommendation(
       reason: 'Aprovecha para descansar o planificar nuevas actividades',
       icon: 'checkmark-done-circle',
     };
-  }
-
-  // Calcular carga de trabajo total para hoy
-  const tasksToday = pendingTasks.filter((task) => task.dueDate === currentDay);
-  const totalMinutesToday = tasksToday.reduce(
-    (sum, task) => sum + (task.estimatedTime || 30),
-    0
-  );
-
-  // REGLA 3: Detectar sobrecarga (más de 6 horas de trabajo)
-  if (totalMinutesToday > 360) {
-    // Si es tarde (después de las 18:00) y hay sobrecarga
-    if (currentHour >= 18) {
-      return {
-        type: 'break',
-        title: '☕ Toma un respiro',
-        description: 'Has trabajado suficiente por hoy',
-        reason: `Tienes ${Math.round(totalMinutesToday / 60)} horas de tareas. Es momento de descansar para evitar el agotamiento`,
-        icon: 'cafe',
-      };
-    }
-  }
-
-  // REGLA 4: Sugerir descanso si es mediodía (12:00 - 14:00)
-  if (currentHour >= 12 && currentHour < 14 && tasksToday.length > 2) {
-    const quickTasks = tasksToday.filter(
-      (task) => task.effort === 'rapida' && (task.estimatedTime || 30) <= 20
-    );
-    
-    if (quickTasks.length === 0) {
-      return {
-        type: 'break',
-        title: '🍽️ Hora de almorzar',
-        description: 'Toma un descanso para recargar energías',
-        reason: 'Un buen almuerzo te ayudará a mantener tu concentración',
-        icon: 'restaurant',
-      };
-    }
   }
 
   // REGLA 5: Priorizar tareas según algoritmo de la tesis
@@ -133,7 +150,12 @@ export function getSmartRecommendation(
   const isUrgent = recommendedTask.dueDate - currentDay <= 1;
   const isQuick = (recommendedTask.estimatedTime || 30) <= 30;
 
-  if (isToday && isUrgent) {
+  // Si el usuario forzó la recomendación, agregar nota especial
+  if (forceTask && (currentHour >= 22 || currentHour < 6)) {
+    reason = `⚠️ Decidiste continuar trabajando a pesar de la hora tardía. Esta tarea es de prioridad ${recommendedTask.priority}. Recuerda descansar pronto.`;
+  } else if (forceTask && currentHour >= 18) {
+    reason = `⚠️ Decidiste continuar trabajando. Esta es tu tarea más prioritaria. No olvides tomar descansos.`;
+  } else if (isToday && isUrgent) {
     reason = `Esta tarea vence hoy y es de prioridad ${recommendedTask.priority}. ¡Es momento de completarla!`;
   } else if (isUrgent) {
     reason = `Vence mañana y requiere tu atención. Mejor terminarla ahora.`;

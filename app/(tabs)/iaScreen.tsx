@@ -20,30 +20,43 @@ export default function AIAssistantScreen() {
     setConfirmModalVisible(true);
   };
 
-  const generateRecommendation = () => {
+  const generateRecommendation = (forceTask: boolean = false) => {
     setConfirmModalVisible(false);
     setLoading(true);
 
-    // Simular pensamiento de IA con delay
     setTimeout(() => {
       const now = new Date();
       const currentHour = now.getHours();
       const currentDay = now.getDate();
 
-      const rec = getSmartRecommendation(mockTasks, currentHour, currentDay);
+      const rec = getSmartRecommendation(mockTasks, currentHour, currentDay, forceTask);
       setRecommendation(rec);
       setLoading(false);
     }, 1500);
   };
 
   const viewTaskDetail = () => {
-    // Navegar al home y abrir la tarea (esto requeriría pasar params)
     router.push('/');
   };
 
   const resetRecommendation = () => {
     setRecommendation(null);
-    setKey(prev => prev + 1); // Forzar re-render
+    setKey(prev => prev + 1);
+  };
+
+  // Función para continuar de todos modos (forzar recomendación de tarea)
+  const continueAnyway = () => {
+    setLoading(true);
+    setTimeout(() => {
+      const now = new Date();
+      const currentHour = now.getHours();
+      const currentDay = now.getDate();
+
+      // Forzar una recomendación de tarea (sin rest/break)
+      const rec = getSmartRecommendation(mockTasks, currentHour, currentDay, true);
+      setRecommendation(rec);
+      setLoading(false);
+    }, 1500);
   };
 
   return (
@@ -62,7 +75,7 @@ export default function AIAssistantScreen() {
 
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 20 }]}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
         >
           {/* Estado inicial */}
           {!recommendation && !loading && (
@@ -193,6 +206,17 @@ export default function AIAssistantScreen() {
                       <Ionicons name="arrow-forward" size={20} color="#fff" />
                     </TouchableOpacity>
                   )}
+
+                  {/* Botón "Continuar de todos modos" si es rest o break */}
+                  {(recommendation.type === 'rest' || recommendation.type === 'break') && (
+                    <TouchableOpacity
+                      style={styles.continueAnywayButton}
+                      onPress={continueAnyway}
+                    >
+                      <Text style={styles.continueAnywayText}>Continuar de todos modos</Text>
+                      <Ionicons name="arrow-forward" size={20} color="#fff" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             </Animatable.View>
@@ -240,7 +264,7 @@ export default function AIAssistantScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.confirmButtonContinue}
-                onPress={generateRecommendation}
+                onPress={() => generateRecommendation(false)}
               >
                 <LinearGradient
                   colors={['#a55cff', '#4f7dff']}
@@ -443,6 +467,7 @@ const styles = StyleSheet.create({
   actionButtons: {
     flexDirection: 'row',
     gap: 12,
+    flexWrap: 'wrap',
   },
   newRecommendationButton: {
     flex: 1,
@@ -454,6 +479,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#e2e8f0',
     gap: 8,
+    minWidth: 150,
   },
   newRecommendationText: {
     fontSize: 14,
@@ -469,8 +495,25 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#4f7dff',
     gap: 8,
+    minWidth: 150,
   },
   viewTaskText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  continueAnywayButton: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: '#f97316',
+    gap: 8,
+    marginTop: 8,
+  },
+  continueAnywayText: {
     fontSize: 14,
     fontWeight: '700',
     color: '#fff',

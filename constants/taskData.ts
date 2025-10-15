@@ -1,12 +1,13 @@
-// Tipo para las tareas
+
 export type Task = {
   id: string;
   title: string;
   description?: string;
   priority: 'alta' | 'media' | 'baja';
   status: 'todo' | 'progress' | 'done';
-  dueDate: number; // Día del mes (1-30)
-  dueMonth: string; // 'Sep', 'Oct', etc.
+  dueDate: number; // Día del mes (1-31)
+  dueMonth: number; // Mes (0-11, donde 0=Enero, 9=Octubre)
+  dueYear: number; // Año (2025, 2026, etc.)
   completed?: boolean;
   estimatedTime?: number; // Tiempo estimado en minutos
   effort?: 'rapida' | 'media' | 'larga'; // Esfuerzo estimado
@@ -22,7 +23,8 @@ export const mockTasks: Task[] = [
     priority: 'alta',
     status: 'todo',
     dueDate: 20,
-    dueMonth: 'Sep',
+    dueMonth: 9, // Octubre (0-11)
+    dueYear: 2025,
     completed: false,
     estimatedTime: 90,
     effort: 'larga',
@@ -33,8 +35,9 @@ export const mockTasks: Task[] = [
     description: 'Discutir avances del sprint actual y planificar próximas tareas',
     priority: 'alta',
     status: 'todo',
-    dueDate: 17,
-    dueMonth: 'Sep',
+    dueDate: 15,
+    dueMonth: 9,
+    dueYear: 2025,
     completed: false,
     estimatedTime: 45,
     effort: 'media',
@@ -46,7 +49,8 @@ export const mockTasks: Task[] = [
     priority: 'alta',
     status: 'todo',
     dueDate: 25,
-    dueMonth: 'Sep',
+    dueMonth: 9,
+    dueYear: 2025,
     completed: false,
     estimatedTime: 120,
     effort: 'larga',
@@ -58,7 +62,8 @@ export const mockTasks: Task[] = [
     priority: 'alta',
     status: 'todo',
     dueDate: 18,
-    dueMonth: 'Sep',
+    dueMonth: 9,
+    dueYear: 2025,
     completed: false,
     estimatedTime: 60,
     effort: 'media',
@@ -72,7 +77,8 @@ export const mockTasks: Task[] = [
     priority: 'media',
     status: 'todo',
     dueDate: 20,
-    dueMonth: 'Sep',
+    dueMonth: 9,
+    dueYear: 2025,
     completed: false,
     estimatedTime: 30,
     effort: 'rapida',
@@ -84,7 +90,8 @@ export const mockTasks: Task[] = [
     priority: 'media',
     status: 'todo',
     dueDate: 22,
-    dueMonth: 'Sep',
+    dueMonth: 9,
+    dueYear: 2025,
     completed: false,
     estimatedTime: 45,
     effort: 'media',
@@ -96,7 +103,8 @@ export const mockTasks: Task[] = [
     priority: 'media',
     status: 'progress',
     dueDate: 24,
-    dueMonth: 'Sep',
+    dueMonth: 9,
+    dueYear: 2025,
     completed: false,
     estimatedTime: 25,
     effort: 'rapida',
@@ -110,7 +118,8 @@ export const mockTasks: Task[] = [
     priority: 'baja',
     status: 'todo',
     dueDate: 25,
-    dueMonth: 'Sep',
+    dueMonth: 9,
+    dueYear: 2025,
     completed: false,
     estimatedTime: 20,
     effort: 'rapida',
@@ -122,7 +131,8 @@ export const mockTasks: Task[] = [
     priority: 'baja',
     status: 'todo',
     dueDate: 20,
-    dueMonth: 'Sep',
+    dueMonth: 9,
+    dueYear: 2025,
     completed: false,
     estimatedTime: 15,
     effort: 'rapida',
@@ -135,8 +145,12 @@ export const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') => {
 };
 
 // Función helper para obtener tareas por fecha
-export const getTasksByDate = (day: number, month: string = 'Sep') => {
-  return mockTasks.filter(task => task.dueDate === day && task.dueMonth === month);
+export const getTasksByDate = (day: number, month: number = 9, year: number = 2025) => {
+  return mockTasks.filter(task => 
+    task.dueDate === day && 
+    task.dueMonth === month && 
+    task.dueYear === year
+  );
 };
 
 // Función helper para obtener tareas por estado
@@ -145,6 +159,10 @@ export const getTasksByStatus = (status: 'todo' | 'progress' | 'done') => {
 };
 
 // Función helper para verificar si un día tiene tareas
-export const hasTasks = (day: number, month: string = 'Sep') => {
-  return mockTasks.some(task => task.dueDate === day && task.dueMonth === month);
+export const hasTasks = (day: number, month: number = 9, year: number = 2025) => {
+  return mockTasks.some(task => 
+    task.dueDate === day && 
+    task.dueMonth === month && 
+    task.dueYear === year
+  );
 };
