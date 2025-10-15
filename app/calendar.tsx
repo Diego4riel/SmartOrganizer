@@ -10,10 +10,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function CalendarScreen() {
   const router = useRouter();
-  const { selectedDate, setSelectedDate } = useDateContext();
+  const { calendarDate, setCalendarDate } = useDateContext(); // Usa calendarDate para el calendario
   
-  const [currentMonth, setCurrentMonth] = useState(selectedDate.getMonth());
-  const [currentYear, setCurrentYear] = useState(selectedDate.getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(calendarDate.getMonth());
+  const [currentYear, setCurrentYear] = useState(calendarDate.getFullYear());
 
   const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 
                       'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -22,9 +22,9 @@ export default function CalendarScreen() {
 
   // Sincronizar mes actual cuando cambia la fecha seleccionada desde otra pantalla
   useEffect(() => {
-    setCurrentMonth(selectedDate.getMonth());
-    setCurrentYear(selectedDate.getFullYear());
-  }, [selectedDate]);
+    setCurrentMonth(calendarDate.getMonth());
+    setCurrentYear(calendarDate.getFullYear());
+  }, [calendarDate]);
 
   const goToPreviousMonth = () => {
     if (currentMonth === 0) {
@@ -80,9 +80,9 @@ export default function CalendarScreen() {
 
   // Obtener tareas del día seleccionado
   const tasksForSelectedDate = getTasksByDate(
-    selectedDate.getDate(),
-    selectedDate.getMonth(),
-    selectedDate.getFullYear()
+    calendarDate.getDate(),
+    calendarDate.getMonth(),
+    calendarDate.getFullYear()
   );
   
   const tasksByPriority = {
@@ -101,7 +101,7 @@ export default function CalendarScreen() {
   // Manejar selección de día
   const handleDayPress = (day: number) => {
     const newDate = new Date(currentYear, currentMonth, day);
-    setSelectedDate(newDate);
+    setCalendarDate(newDate);
   };
 
   return (
@@ -150,9 +150,9 @@ export default function CalendarScreen() {
           <View style={styles.daysGrid}>
             {daysInMonth.map((item, index) => {
               const isSelected = 
-                item.day === selectedDate.getDate() && 
-                currentMonth === selectedDate.getMonth() &&
-                currentYear === selectedDate.getFullYear() &&
+                item.day === calendarDate.getDate() && 
+                currentMonth === calendarDate.getMonth() &&
+                currentYear === calendarDate.getFullYear() &&
                 item.isCurrentMonth;
               
               const isToday = 
@@ -220,9 +220,9 @@ export default function CalendarScreen() {
         >
           {/* Fecha seleccionada */}
           <View style={styles.selectedDateHeader}>
-            <Text style={styles.selectedDateNumber}>{selectedDate.getDate()}</Text>
+            <Text style={styles.selectedDateNumber}>{calendarDate.getDate()}</Text>
             <Text style={styles.selectedDateDay}>
-              {monthNames[selectedDate.getMonth()].slice(0, 3)}
+              {monthNames[calendarDate.getMonth()].slice(0, 3)}
             </Text>
           </View>
 

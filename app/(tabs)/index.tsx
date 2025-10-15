@@ -1,5 +1,4 @@
-// app/(tabs)/index.tsx
-// REEMPLAZAR TODO el contenido de este archivo
+
 
 import { Task, getTasksByDate } from '@/constants/taskData';
 import { useDateContext } from '@/contexts/DateContext';
@@ -12,7 +11,7 @@ import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
-  const { selectedDate, setSelectedDate } = useDateContext();
+  const { selectedDate, setSelectedDate } = useDateContext(); // Solo usa selectedDate para el Home
   const [selectedSection, setSelectedSection] = useState('todo');
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedPriority, setSelectedPriority] = useState<'alta' | 'media' | 'baja' | null>(null);
@@ -551,7 +550,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   headerButton: {
-    width: 100,
+    width: 50,
     alignItems: 'center',
   },
   headerCenter: {

@@ -5,15 +5,18 @@ import React, { createContext, ReactNode, useContext, useState } from 'react';
 type DateContextType = {
   selectedDate: Date;
   setSelectedDate: (date: Date) => void;
+  calendarDate: Date;
+  setCalendarDate: (date: Date) => void;
 };
 
 const DateContext = createContext<DateContextType | undefined>(undefined);
 
 export const DateProvider = ({ children }: { children: ReactNode }) => {
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(new Date()); // Fecha del Home
+  const [calendarDate, setCalendarDate] = useState(new Date()); // Fecha del Calendar
 
   return (
-    <DateContext.Provider value={{ selectedDate, setSelectedDate }}>
+    <DateContext.Provider value={{ selectedDate, setSelectedDate, calendarDate, setCalendarDate }}>
       {children}
     </DateContext.Provider>
   );
