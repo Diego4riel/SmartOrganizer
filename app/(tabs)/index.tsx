@@ -14,7 +14,7 @@ export default function HomeScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedPriority, setSelectedPriority] = useState<'alta' | 'media' | 'baja' | null>(null);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  const [modalView, setModalView] = useState<'list' | 'detail'>('list'); // Vista del modal
+  const [modalView, setModalView] = useState<'list' | 'detail'>('list');
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
@@ -209,12 +209,12 @@ export default function HomeScreen() {
             </View>
           </View>
 
-            {/* PRIORIDADES */}
+          {/* PRIORIDADES */}
           <Animatable.View key={selectedDay} animation="fadeIn" duration={250}>
             <PriorityGroup
               priority="alta"
               barColor="#d94e46ff"
-              tasks={getTasksByPriorityLocal('alta').slice(0, 3)} // Primeras 3
+              tasks={getTasksByPriorityLocal('alta').slice(0, 3)}
               onBarPress={() => openPriorityModal('alta')}
               onTaskPress={(task) => {
                 setSelectedTask(task);
@@ -251,15 +251,24 @@ export default function HomeScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      {/* MODAL CON VISTAS CAMBIABLES */}
+      {/* MODAL DE TAREAS */}
       <Modal
         visible={modalVisible}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={closeModal}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={closeModal}
+        >
+          <Animatable.View
+            animation="slideInUp"
+            duration={300}
+            style={styles.modalCard}
+            onStartShouldSetResponder={() => true}
+          >
             {/* HEADER */}
             <View
               style={[
@@ -341,14 +350,14 @@ export default function HomeScreen() {
                 </View>
               </ScrollView>
             )}
-          </View>
-        </View>
+          </Animatable.View>
+        </TouchableOpacity>
       </Modal>
     </LinearGradient>
   );
 }
 
-/** Componente PriorityGroup modificado */
+/** Componente PriorityGroup */
 type PGProps = {
   priority: 'alta' | 'media' | 'baja';
   barColor: string;
@@ -645,7 +654,7 @@ const styles = StyleSheet.create({
 
   pgWrapper: { marginTop: 18, paddingHorizontal: 16 },
   pgBar: {
-    height: 36,
+    height: 44,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     paddingHorizontal: 14,

@@ -8,6 +8,8 @@ export type Task = {
   dueDate: number; // Día del mes (1-30)
   dueMonth: string; // 'Sep', 'Oct', etc.
   completed?: boolean;
+  estimatedTime?: number; // Tiempo estimado en minutos
+  effort?: 'rapida' | 'media' | 'larga'; // Esfuerzo estimado
 };
 
 // Tareas simuladas - Después vendrán de SQLite
@@ -19,9 +21,11 @@ export const mockTasks: Task[] = [
     description: 'Completar las secciones pendientes del informe trimestral y enviar al equipo',
     priority: 'alta',
     status: 'todo',
-    dueDate: 20, // CAMBIADO: para día con 3 prioridades
+    dueDate: 20,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 90,
+    effort: 'larga',
   },
   {
     id: '2',
@@ -32,6 +36,8 @@ export const mockTasks: Task[] = [
     dueDate: 17,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 45,
+    effort: 'media',
   },
   {
     id: '3',
@@ -39,9 +45,11 @@ export const mockTasks: Task[] = [
     description: 'Diseñar slides y preparar demo del producto',
     priority: 'alta',
     status: 'todo',
-    dueDate: 25, // CAMBIADO: para día con 2 prioridades
+    dueDate: 25,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 120,
+    effort: 'larga',
   },
   {
     id: '4',
@@ -52,6 +60,8 @@ export const mockTasks: Task[] = [
     dueDate: 18,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 60,
+    effort: 'media',
   },
 
   // Prioridad Media
@@ -61,9 +71,11 @@ export const mockTasks: Task[] = [
     description: 'Validar mockups y dar feedback al equipo de diseño',
     priority: 'media',
     status: 'todo',
-    dueDate: 20, // CAMBIADO: para día con 3 prioridades
+    dueDate: 20,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 30,
+    effort: 'rapida',
   },
   {
     id: '6',
@@ -74,6 +86,8 @@ export const mockTasks: Task[] = [
     dueDate: 22,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 45,
+    effort: 'media',
   },
   {
     id: '7',
@@ -84,6 +98,8 @@ export const mockTasks: Task[] = [
     dueDate: 24,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 25,
+    effort: 'rapida',
   },
 
   // Prioridad Baja
@@ -93,9 +109,11 @@ export const mockTasks: Task[] = [
     description: 'Revisar artículo recomendado sobre metodologías ágiles',
     priority: 'baja',
     status: 'todo',
-    dueDate: 25, // CAMBIADO: para día con 2 prioridades
+    dueDate: 25,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 20,
+    effort: 'rapida',
   },
   {
     id: '9',
@@ -103,9 +121,11 @@ export const mockTasks: Task[] = [
     description: 'Limpiar y organizar espacio de trabajo',
     priority: 'baja',
     status: 'todo',
-    dueDate: 20, // CAMBIADO: para día con 3 prioridades
+    dueDate: 20,
     dueMonth: 'Sep',
     completed: false,
+    estimatedTime: 15,
+    effort: 'rapida',
   },
 ];
 
