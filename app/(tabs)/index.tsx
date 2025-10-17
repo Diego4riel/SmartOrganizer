@@ -55,15 +55,15 @@ export default function HomeScreen() {
 useEffect(() => {
   const init = async () => {
     console.log('Inicializando base de datos...');
-    const database = await ensureDatabaseLoaded();
-    if (database) {
-      initDatabase(); // ahora sí, ya existe la conexión
-      setDbReady(true);
-      console.log('✅ Base de datos lista para usarse');
-    }
+    const database = await ensureDatabaseLoaded(); // 👈 ya es async
+    await initDatabase(database);                  // 👈 ahora también async
+    setDbReady(true);
+    console.log('✅ Base de datos lista para usarse');
   };
   init();
 }, []);
+
+
 
 
   // =============================

@@ -34,7 +34,7 @@ export const ensureDatabaseLoaded = async (): Promise<SQLite.SQLiteDatabase> => 
       console.log('📂 Base de datos ya existente en sandbox');
     }
 
-    const dbInstance = SQLite.openDatabaseSync(DB_NAME);
+  const dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
     db = dbInstance;
     console.log('✅ Conexión a la base de datos establecida');
     return dbInstance;
@@ -63,14 +63,9 @@ export const exportarBaseDeDatos = async () => {
 // ===============================
 // 📦 INICIALIZACIÓN DE TABLAS (solo si no existe)
 // ===============================
-export const initDatabase = () => {
-  if (!db) {
-    console.error('❌ Base de datos no inicializada. Llamá primero a ensureDatabaseLoaded()');
-    return;
-  }
-
+export const initDatabase = async (database: SQLite.SQLiteDatabase) => {
   try {
-    db.execSync(`
+    await database.execAsync(`
       CREATE TABLE IF NOT EXISTS tareas (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         titulo VARCHAR(30),
@@ -86,6 +81,7 @@ export const initDatabase = () => {
     console.error('Error al inicializar la base de datos:', error);
   }
 };
+
 
 // ===============================
 // 🧩 MODELOS Y OPERACIONES CRUD
