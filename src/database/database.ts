@@ -20,10 +20,9 @@ export const ensureDatabaseLoaded = async (): Promise<SQLite.SQLiteDatabase> => 
     const dbPath = sqliteDir + DB_NAME;
 
     const folderInfo = await FileSystem.getInfoAsync(sqliteDir);
-    if (!folderInfo.exists) await FileSystem.makeDirectoryAsync(sqliteDir);
+    if (!folderInfo.exists) await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
 
     const fileInfo = await FileSystem.getInfoAsync(dbPath);
-
     if (!fileInfo.exists) {
       console.log('📦 Copiando base de datos inicial desde assets...');
       const asset = Asset.fromModule(require('../../assets/database/smart_organizer.db'));
@@ -33,8 +32,8 @@ export const ensureDatabaseLoaded = async (): Promise<SQLite.SQLiteDatabase> => 
     } else {
       console.log('📂 Base de datos ya existente en sandbox');
     }
-
-  const dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
+    console.log("SQLite keys:", Object.keys(SQLite));
+    const dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
     db = dbInstance;
     console.log('✅ Conexión a la base de datos establecida');
     return dbInstance;
@@ -43,6 +42,7 @@ export const ensureDatabaseLoaded = async (): Promise<SQLite.SQLiteDatabase> => 
     throw error;
   }
 };
+
 
 
 // ===============================

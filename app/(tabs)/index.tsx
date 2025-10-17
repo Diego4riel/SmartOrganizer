@@ -53,13 +53,27 @@ export default function HomeScreen() {
   // 🔹 Inicializar Base de Datos
   // =============================
 useEffect(() => {
-  const init = async () => {
+  let initialized = false;
+
+const init = async () => {
+  try {
     console.log('Inicializando base de datos...');
-    const database = await ensureDatabaseLoaded(); // 👈 ya es async
-    await initDatabase(database);                  // 👈 ahora también async
+    const database = await ensureDatabaseLoaded();
+
+    if (!database || typeof database.execAsync !== 'function') {
+      console.warn('⚠️ La base de datos aún no está lista, se omite el primer intento.');
+      return;
+    }
+
+    await initDatabase(database);
     setDbReady(true);
     console.log('✅ Base de datos lista para usarse');
-  };
+  } catch (error) {
+    console.error('❌ Error global al inicializar:', error);
+  }
+};
+
+
   init();
 }, []);
 
