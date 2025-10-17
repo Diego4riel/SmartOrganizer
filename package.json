@@ -9,7 +9,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "exportdb": "node scripts/export-db.js"
+    "exportdb": "node scripts/export-db.js",
+    "prebuild": "node ./scripts/copy-db-assets.js"
     },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
