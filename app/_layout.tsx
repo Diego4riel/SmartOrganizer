@@ -1,3 +1,5 @@
+// Este archivo se llama _layout.tsx y define el diseño principal de la aplicación, incluyendo la configuración de temas y la navegación entre pantallas.
+
 import { DateProvider } from '@/contexts/DateContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';

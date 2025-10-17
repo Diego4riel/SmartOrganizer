@@ -1,3 +1,4 @@
+// Este archivo se llama taskData.ts y contiene datos simulados de tareas para la aplicación de gestión de tareas.
 
 export type Task = {
   id: string;

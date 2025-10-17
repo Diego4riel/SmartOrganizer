@@ -1,4 +1,4 @@
-
+// Este archivo se llama index.tsx y define la pantalla principal (Home) de una aplicación de gestión de tareas con varias funcionalidades como selección de fecha, visualización de tareas por prioridad, y un modal para detalles de tareas.
 
 import { Task, getTasksByDate } from '@/constants/taskData';
 import { useDateContext } from '@/contexts/DateContext';

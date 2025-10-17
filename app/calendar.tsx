@@ -1,3 +1,4 @@
+// Este archivo se llama calendar.tsx y define la pantalla del calendario en una aplicación de gestión de tareas.
 
 import { getTasksByDate } from '@/constants/taskData';
 import { useDateContext } from '@/contexts/DateContext';
@@ -10,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function CalendarScreen() {
   const router = useRouter();
-  const { calendarDate, setCalendarDate } = useDateContext(); // Usa calendarDate para el calendario
+  const { calendarDate, setCalendarDate } = useDateContext(); 
   
   const [currentMonth, setCurrentMonth] = useState(calendarDate.getMonth());
   const [currentYear, setCurrentYear] = useState(calendarDate.getFullYear());

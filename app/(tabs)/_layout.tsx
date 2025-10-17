@@ -1,3 +1,5 @@
+// Este archivo se llama _layout.tsx (/tabs) y define el diseño principal de la aplicación, incluyendo la configuración de temas y la navegación entre pantallas.
+
 import { HapticTab } from '@/components/haptic-tab';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';

@@ -1,3 +1,5 @@
+// Este archivo se llama aiRecommendation.ts y contiene funciones para generar recomendaciones inteligentes de tareas y descansos basadas en reglas deterministas.
+
 import { Task } from '@/constants/taskData';
 
 export type RecommendationType = 'task' | 'break' | 'rest';
@@ -90,7 +92,6 @@ export function getSmartRecommendation(
     }
   }
 
-  // Si llegamos aquí (forceTask = true O pasó todas las reglas de descanso)
   // Verificar que haya tareas disponibles
   if (pendingTasks.length === 0) {
     return {
