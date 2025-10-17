@@ -10,7 +10,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "exportdb": "node scripts/export-db.js",
-    "postprebuild": "node ./scripts/postbuild-copy-db.js"
+    "postprebuild": "node ./scripts/copy-db-after-prebuild.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
