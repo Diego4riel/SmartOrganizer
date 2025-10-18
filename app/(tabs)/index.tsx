@@ -1,5 +1,12 @@
+<<<<<<< HEAD
 // 📁 app/index.tsx
 
+=======
+// Este archivo se llama index.tsx y define la pantalla principal (Home) de una aplicación de gestión de tareas con varias funcionalidades como selección de fecha, visualización de tareas por prioridad, y un modal para detalles de tareas.
+
+import { Task, getTasksByDate } from '@/constants/taskData';
+import { useDateContext } from '@/contexts/DateContext';
+>>>>>>> origin/EDev
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,6 +26,7 @@ import {
   obtenerTodasLasTareas
 } from '../../src/database/database'; // ⬅️ ruta corregida
 
+<<<<<<< HEAD
 // Tipo para las tareas
 type Task = {
   id: string;
@@ -29,12 +37,15 @@ type Task = {
   completed?: boolean;
 };
 
+=======
+>>>>>>> origin/EDev
 export default function HomeScreen() {
-  const [selectedDay, setSelectedDay] = useState('Lu');
+  const { selectedDate, setSelectedDate } = useDateContext(); // Solo usa selectedDate para el Home
   const [selectedSection, setSelectedSection] = useState('todo');
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedPriority, setSelectedPriority] = useState<'alta' | 'media' | 'baja' | null>(null);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+<<<<<<< HEAD
   const [modalView, setModalView] = useState<'list' | 'detail' | 'add'>('list');
   const [fromList, setFromList] = useState(false);
   const [dbReady, setDbReady] = useState(false);
@@ -160,21 +171,77 @@ export default function HomeScreen() {
       Alert.alert('Error', 'Hubo un problema al guardar la tarea');
     }
   };
+=======
+  const [modalView, setModalView] = useState<'list' | 'detail'>('list');
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
 
-  // Función para abrir modal con lista de tareas de una prioridad
+  // Obtener semana actual (siempre la semana de HOY, no de la fecha seleccionada)
+  const getWeekDays = () => {
+    const days = [];
+    const today = new Date(); // Siempre usar HOY, no selectedDate
+    const currentDay = today.getDay();
+    const monday = new Date(today);
+    const diff = currentDay === 0 ? -6 : 1 - currentDay;
+    monday.setDate(today.getDate() + diff);
+
+    for (let i = 0; i < 7; i++) {
+      const day = new Date(monday);
+      day.setDate(monday.getDate() + i);
+      days.push(day);
+    }
+    return days;
+  };
+
+  const weekDays = getWeekDays();
+  const dayNames = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa', 'Do'];
+
+  // Formatear fecha para mostrar
+  const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 
+                      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  
+  const formattedDate = `${selectedDate.getDate()} de ${monthNames[selectedDate.getMonth()].toLowerCase()}`;
+
+  // Determinar el texto dinámico (Hoy o El día)
+  const getDayLabel = () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const selected = new Date(selectedDate);
+    selected.setHours(0, 0, 0, 0);
+    
+    const diffTime = selected.getTime() - today.getTime();
+    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+    
+    return diffDays === 0 ? 'Hoy' : 'El día';
+  };
+
+  const dayLabel = getDayLabel();
+
+  // Obtener tareas del día seleccionado
+  const tasksForSelectedDay = getTasksByDate(
+    selectedDate.getDate(),
+    selectedDate.getMonth(),
+    selectedDate.getFullYear()
+  );
+
+  // Contar tareas urgentes (prioridad alta)
+  const urgentTasksCount = tasksForSelectedDay.filter(t => t.priority === 'alta').length;
+>>>>>>> origin/EDev
+
   const openPriorityModal = (priority: 'alta' | 'media' | 'baja') => {
     setSelectedPriority(priority);
     setModalView('list');
     setModalVisible(true);
   };
 
-  // Función para abrir detalle de una tarea específica
   const openTaskDetail = (task: Task) => {
     setSelectedTask(task);
     setModalView('detail');
     setFromList(true);
   };
 
+<<<<<<< HEAD
   // Volver a la lista desde el detalle
   const handleBackPress = () => {
     if (modalView === 'add') {
@@ -185,9 +252,13 @@ export default function HomeScreen() {
     } else {
       closeModal();
     }
+=======
+  const backToList = () => {
+    setSelectedTask(null);
+    setModalView('list');
+>>>>>>> origin/EDev
   };
 
-  // Cerrar modal completamente
   const closeModal = () => {
     setModalVisible(false);
     setTimeout(() => {
@@ -198,7 +269,6 @@ export default function HomeScreen() {
     }, 300);
   };
 
-  // Obtener color según prioridad
   const getPriorityColor = (priority: 'alta' | 'media' | 'baja') => {
     if (priority === 'alta') return '#d94e46';
     if (priority === 'media') return '#e4d071';
@@ -206,7 +276,6 @@ export default function HomeScreen() {
     return '#d94e46';
   };
 
-  // Obtener título según prioridad
   const getPriorityTitle = (priority: 'alta' | 'media' | 'baja') => {
     if (priority === 'alta') return 'Prioridad alta';
     if (priority === 'media') return 'Prioridad media';
@@ -214,9 +283,23 @@ export default function HomeScreen() {
     return 'Prioridad';
   };
 
+<<<<<<< HEAD
   // Filtrar tareas por prioridad
   const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') => {
     return allTasks.filter(task => task.priority === priority);
+=======
+  const truncateText = (text: string, maxLength: number) => {
+    if (!text) return '';
+    if (text.length <= maxLength) return text;
+    return text.substring(0, maxLength) + '...';
+  };
+
+  // Filtrar tareas del día seleccionado por prioridad
+  const tasksByPriorityForDay = {
+    alta: tasksForSelectedDay.filter(t => t.priority === 'alta'),
+    media: tasksForSelectedDay.filter(t => t.priority === 'media'),
+    baja: tasksForSelectedDay.filter(t => t.priority === 'baja'),
+>>>>>>> origin/EDev
   };
 
   return (
@@ -243,30 +326,51 @@ export default function HomeScreen() {
           {/* HEADER */}
           <View style={styles.header}>
             <View style={styles.headerRow}>
-              <TouchableOpacity onPress={() => router.push('/stats')}>
-                <Ionicons name="stats-chart" size={30} color="#fff" />
-              </TouchableOpacity>
-              <Text style={styles.hoy}>Hoy</Text>
-              <TouchableOpacity onPress={() => router.push('/calendar')}>
-                <Ionicons name="calendar-outline" size={30} color="#fff" />
-              </TouchableOpacity>
+              <View style={styles.headerButton}>
+                <TouchableOpacity onPress={() => router.push('/stats')}>
+                  <Ionicons name="stats-chart" size={30} color="#fff" />
+                </TouchableOpacity>
+              </View>
+              
+              <View style={styles.headerCenter}>
+                <Text style={styles.hoy}>{dayLabel}</Text>
+              </View>
+              
+              <View style={styles.headerButton}>
+                <TouchableOpacity onPress={() => router.push('/calendar')}>
+                  <Ionicons name="calendar-outline" size={30} color="#fff" />
+                </TouchableOpacity>
+              </View>
             </View>
+<<<<<<< HEAD
             <Text style={styles.date}>17 de septiembre</Text>
             <Text style={styles.notice}>
               {taskCounts.porHacer > 0 
                 ? `¡Te quedan ${taskCounts.porHacer} tareas pendientes!` 
                 : '¡No tienes tareas pendientes!'}
+=======
+            <Text style={styles.date}>{formattedDate}</Text>
+            <Text style={styles.notice}>
+              {urgentTasksCount > 0 
+                ? `¡Te quedan ${urgentTasksCount} tarea${urgentTasksCount > 1 ? 's' : ''} urgente${urgentTasksCount > 1 ? 's' : ''}!`
+                : '¡No tienes tareas urgentes!'}
+>>>>>>> origin/EDev
             </Text>
 
             {/* BURBUJAS */}
             <View style={styles.bubblesRow}>
               {[
+<<<<<<< HEAD
                 { key: 'todo', label: 'Por hacer', count: taskCounts.porHacer },
                 { key: 'progress', label: 'En curso', count: taskCounts.enCurso },
                 { key: 'done', label: 'Finalizado', count: taskCounts.finalizadas },
+=======
+                { key: 'todo', label: 'Por hacer', count: tasksForSelectedDay.filter(t => t.status === 'todo').length },
+                { key: 'progress', label: 'En curso', count: tasksForSelectedDay.filter(t => t.status === 'progress').length },
+                { key: 'done', label: 'Finalizado', count: tasksForSelectedDay.filter(t => t.status === 'done').length },
+>>>>>>> origin/EDev
               ].map((item) => {
                 const isActive = selectedSection === item.key;
-
                 return (
                   <TouchableOpacity
                     key={item.key}
@@ -339,18 +443,39 @@ export default function HomeScreen() {
               })}
             </View>
 
-            {/* DÍAS */}
+            {/* DÍAS DE LA SEMANA */}
             <View style={styles.daysRow}>
-              {['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa', 'Do'].map((d) => {
-                const active = d === selectedDay;
+              {weekDays.map((day, index) => {
+                const isSelected = 
+                  day.getDate() === selectedDate.getDate() &&
+                  day.getMonth() === selectedDate.getMonth() &&
+                  day.getFullYear() === selectedDate.getFullYear();
+                
+                const isToday = 
+                  day.getDate() === new Date().getDate() &&
+                  day.getMonth() === new Date().getMonth() &&
+                  day.getFullYear() === new Date().getFullYear();
+                
                 return (
                   <TouchableOpacity
-                    key={d}
-                    onPress={() => setSelectedDay(d)}
+                    key={index}
+                    onPress={() => setSelectedDate(new Date(day))}
                     activeOpacity={0.8}
-                    style={[styles.dayPill, active && styles.dayPillActive]}
+                    style={[
+                      styles.dayPill, 
+                      isSelected && styles.dayPillActive,
+                      isToday && !isSelected && {
+                        borderWidth: 2,
+                        borderColor: '#4f7dff',
+                      }
+                    ]}
                   >
-                    <Text style={[styles.dayText, active && styles.dayTextActive]}>{d}</Text>
+                    <Text style={[styles.dayName, isSelected && styles.dayTextActive]}>
+                      {dayNames[index]}
+                    </Text>
+                    <Text style={[styles.dayNumber, isSelected && styles.dayTextActive]}>
+                      {day.getDate()}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
@@ -358,11 +483,19 @@ export default function HomeScreen() {
           </View>
 
           {/* PRIORIDADES */}
-          <Animatable.View key={selectedDay} animation="fadeIn" duration={250}>
+          <Animatable.View 
+            key={selectedDate.toISOString()} 
+            animation="fadeIn" 
+            duration={250}
+          >
             <PriorityGroup
               priority="alta"
               barColor="#d94e46ff"
+<<<<<<< HEAD
               tasks={getTasksByPriority('alta').slice(0, 3)}
+=======
+              tasks={tasksByPriorityForDay.alta.slice(0, 3)}
+>>>>>>> origin/EDev
               onBarPress={() => openPriorityModal('alta')}
               onTaskPress={(task) => {
                 setSelectedTask(task);
@@ -371,11 +504,10 @@ export default function HomeScreen() {
                 setModalVisible(true);
               }}
             />
-
             <PriorityGroup
               priority="media"
               barColor="#e4d071"
-              tasks={getTasksByPriority('media').slice(0, 3)}
+              tasks={tasksByPriorityForDay.media.slice(0, 3)}
               onBarPress={() => openPriorityModal('media')}
               onTaskPress={(task) => {
                 setSelectedTask(task);
@@ -384,11 +516,10 @@ export default function HomeScreen() {
                 setModalVisible(true);
               }}
             />
-
             <PriorityGroup
               priority="baja"
               barColor="#8fd194"
-              tasks={getTasksByPriority('baja').slice(0, 3)}
+              tasks={tasksByPriorityForDay.baja.slice(0, 3)}
               collapsed
               onBarPress={() => openPriorityModal('baja')}
               onTaskPress={(task) => {
@@ -421,15 +552,24 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </SafeAreaView>
 
-      {/* MODAL CON VISTAS CAMBIABLES */}
+      {/* MODAL DE TAREAS */}
       <Modal
         visible={modalVisible}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={closeModal}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={closeModal}
+        >
+          <Animatable.View
+            animation="slideInUp"
+            duration={300}
+            style={styles.modalCard}
+            onStartShouldSetResponder={() => true}
+          >
             {/* HEADER */}
             <View
               style={[
@@ -449,7 +589,7 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               )}
               <Text style={styles.modalTitle}>
-                {modalView === 'list' 
+                {modalView === 'list'
                   ? (selectedPriority ? getPriorityTitle(selectedPriority) : '')
                   : modalView === 'add' 
                     ? 'Nueva tarea'
@@ -467,6 +607,7 @@ export default function HomeScreen() {
                 <Text style={styles.modalDescription}>
                   Selecciona una tarea para ver más detalles
                 </Text>
+<<<<<<< HEAD
 
                 {getTasksByPriority(selectedPriority).length === 0 ? (
                   <View style={styles.emptyState}>
@@ -485,6 +626,21 @@ export default function HomeScreen() {
                       <Text style={styles.taskListDate}>{task.dueDate || 'Sin fecha'}</Text>
                     </TouchableOpacity>
                   ))
+=======
+                {tasksForSelectedDay.filter(t => t.priority === selectedPriority).map((task) => (
+                  <TouchableOpacity
+                    key={task.id}
+                    activeOpacity={0.7}
+                    onPress={() => openTaskDetail(task)}
+                    style={[styles.taskListItem, { borderLeftColor: getPriorityColor(selectedPriority) }]}
+                  >
+                    <Text style={styles.taskListTitle}>{task.title}</Text>
+                    <Text style={styles.taskListDate}>{task.dueDate}/{task.dueMonth + 1}</Text>
+                  </TouchableOpacity>
+                ))}
+                {tasksForSelectedDay.filter(t => t.priority === selectedPriority).length === 0 && (
+                  <Text style={styles.noTasksText}>No hay tareas de esta prioridad para este día</Text>
+>>>>>>> origin/EDev
                 )}
               </ScrollView>
             )}
@@ -493,13 +649,11 @@ export default function HomeScreen() {
             {modalView === 'detail' && selectedTask && (
               <ScrollView style={styles.modalContent}>
                 <View style={styles.taskDetailContainer}>
-                  {/* Título y fecha */}
                   <View style={styles.taskDetailHeader}>
                     <Text style={styles.taskDetailTitle}>{selectedTask.title}</Text>
-                    <Text style={styles.taskDetailDate}>{selectedTask.dueDate || 'Sin fecha'}</Text>
+                    <Text style={styles.taskDetailDate}>{selectedTask.dueDate}/{selectedTask.dueMonth + 1}</Text>
                   </View>
 
-                  {/* Estado */}
                   <View style={styles.taskDetailStatus}>
                     <View style={[
                       styles.statusCircle,
@@ -514,6 +668,7 @@ export default function HomeScreen() {
                     </Text>
                   </View>
 
+<<<<<<< HEAD
                   {/* Prioridad */}
                   <View style={styles.taskDetailPriority}>
                     <View 
@@ -529,17 +684,24 @@ export default function HomeScreen() {
                   </View>
 
                   {/* Descripción */}
+=======
+>>>>>>> origin/EDev
                   {selectedTask.description && (
                     <View style={styles.taskDetailDescription}>
                       <Text style={styles.descriptionLabel}>Descripción:</Text>
                       <Text style={styles.descriptionText}>
+<<<<<<< HEAD
                         {selectedTask.description}
+=======
+                        {truncateText(selectedTask.description, 200)}
+>>>>>>> origin/EDev
                       </Text>
                     </View>
                   )}
                 </View>
               </ScrollView>
             )}
+<<<<<<< HEAD
 
             {/* VISTA 3: AGREGAR NUEVA TAREA */}
             {modalView === 'add' && (
@@ -645,6 +807,10 @@ export default function HomeScreen() {
             )}
           </View>
         </View>
+=======
+          </Animatable.View>
+        </TouchableOpacity>
+>>>>>>> origin/EDev
       </Modal>
     </LinearGradient>
   );
@@ -698,8 +864,8 @@ const PriorityGroup: React.FC<PGProps> = ({
           },
         ]}
       >
-        <TouchableOpacity 
-          onPress={onBarPress} 
+        <TouchableOpacity
+          onPress={onBarPress}
           activeOpacity={0.7}
         >
           <Text style={styles.pgTitle}>{getPriorityTitle()}</Text>
@@ -712,7 +878,6 @@ const PriorityGroup: React.FC<PGProps> = ({
           <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color="rgba(0,0,0,0.7)" />
         </TouchableOpacity>
       </View>
-
       <Animated.View
         style={{
           maxHeight: heightAnim.interpolate({
@@ -725,7 +890,11 @@ const PriorityGroup: React.FC<PGProps> = ({
       >
         <View style={styles.pgCard}>
           {tasks.length === 0 ? (
+<<<<<<< HEAD
             <Text style={styles.emptyPriorityText}>No hay tareas</Text>
+=======
+            <Text style={styles.noTasksInGroup}>No hay tareas para este día</Text>
+>>>>>>> origin/EDev
           ) : (
             <>
               {tasks.map((task) => (
@@ -736,9 +905,12 @@ const PriorityGroup: React.FC<PGProps> = ({
                   style={styles.taskBox}
                 >
                   <Text style={styles.pgItem}>{task.title}</Text>
+<<<<<<< HEAD
                   {task.dueDate && (
                     <Text style={styles.taskDateSmall}>{task.dueDate}</Text>
                   )}
+=======
+>>>>>>> origin/EDev
                 </TouchableOpacity>
               ))}
               <TouchableOpacity onPress={onBarPress} style={styles.seeAllButton}>
@@ -754,16 +926,32 @@ const PriorityGroup: React.FC<PGProps> = ({
 
 /* Estilos */
 const WHITE = '#ffffff';
-
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-
   header: { alignItems: 'center', paddingTop: 24, paddingBottom: 10 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', columnGap: 50 },
-  hoy: { color: WHITE, fontSize: 50, fontWeight: '800' },
+  headerRow: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 20,
+  },
+  headerButton: {
+    width: 50,
+    alignItems: 'center',
+  },
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  hoy: { 
+    color: WHITE, 
+    fontSize: 50, 
+    fontWeight: '800',
+    textAlign: 'center',
+  },
   date: { color: WHITE, marginTop: 4, fontSize: 15, opacity: 0.95 },
   notice: { color: WHITE, marginTop: 6, fontSize: 14, opacity: 0.9 },
-
   bubblesRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -780,7 +968,6 @@ const styles = StyleSheet.create({
   },
   bubbleNumber: { fontSize: 22, fontWeight: '800', lineHeight: 24 },
   bubbleLabel: { fontSize: 12, marginTop: 4, opacity: 0.95 },
-
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -804,9 +991,9 @@ const styles = StyleSheet.create({
   backButton: {
     marginRight: 12,
   },
-  modalTitle: { 
-    color: '#fff', 
-    fontSize: 20, 
+  modalTitle: {
+    color: '#fff',
+    fontSize: 20,
     fontWeight: '800',
     flex: 1,
   },
@@ -819,6 +1006,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 20,
   },
+<<<<<<< HEAD
 
   // Empty state
   emptyState: {
@@ -833,6 +1021,8 @@ const styles = StyleSheet.create({
   },
 
   // Lista de tareas
+=======
+>>>>>>> origin/EDev
   taskListItem: {
     backgroundColor: '#f8fafc',
     padding: 16,
@@ -855,8 +1045,6 @@ const styles = StyleSheet.create({
     color: '#64748b',
     fontWeight: '500',
   },
-
-  // Detalle de tarea
   taskDetailContainer: {
     paddingVertical: 10,
   },
@@ -933,7 +1121,6 @@ const styles = StyleSheet.create({
     color: '#334155',
     lineHeight: 20,
   },
-
   tabsContainer: {
     flexDirection: 'row',
     marginTop: 18,
@@ -959,7 +1146,6 @@ const styles = StyleSheet.create({
   },
   tabsText: { color: '#9aa1ad', fontWeight: '600' },
   tabsTextActive: { color: WHITE, fontWeight: '700' },
-
   daysRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -968,18 +1154,29 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   dayPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
     borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.25)',
+    alignItems: 'center',
+    minWidth: 44,
   },
   dayPillActive: { backgroundColor: WHITE },
-  dayText: { color: WHITE, fontWeight: '600' },
+  dayName: { 
+    color: WHITE, 
+    fontWeight: '600',
+    fontSize: 11,
+    marginBottom: 2,
+  },
+  dayNumber: { 
+    color: WHITE, 
+    fontWeight: '700',
+    fontSize: 14,
+  },
   dayTextActive: { color: '#3b6cff' },
-
   pgWrapper: { marginTop: 18, paddingHorizontal: 16 },
   pgBar: {
-    height: 36,
+    height: 44,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     paddingHorizontal: 14,
@@ -1043,6 +1240,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 14,
   },
+<<<<<<< HEAD
 
   // FAB (Floating Action Button)
   fab: {
@@ -1150,3 +1348,20 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+=======
+  noTasksText: {
+    textAlign: 'center',
+    color: '#94a3b8',
+    fontSize: 14,
+    fontStyle: 'italic',
+    marginTop: 20,
+  },
+  noTasksInGroup: {
+    textAlign: 'center',
+    color: '#94a3b8',
+    fontSize: 13,
+    fontStyle: 'italic',
+    paddingVertical: 12,
+  },
+});
+>>>>>>> origin/EDev

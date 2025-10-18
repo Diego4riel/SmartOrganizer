@@ -1,18 +1,90 @@
+// Este archivo se llama stats.tsx y define el dashboard con estadísticas reales de tareas
+
+import { mockTasks } from '@/constants/taskData';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import * as Animatable from 'react-native-animatable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function StatsScreen() {
   const router = useRouter();
-  
-  // Datos estáticos de ejemplo
-  const tiempoActual = 2.3;
-  const tiempoAnterior = 3.1;
-  const mejora = ((tiempoAnterior - tiempoActual) / tiempoAnterior * 100).toFixed(0);
-  const mejoraPositiva = tiempoActual < tiempoAnterior;
+  const [period, setPeriod] = useState<'week' | 'month'>('week');
+
+  // Calcular estadísticas
+  const stats = useMemo(() => {
+    const now = new Date();
+    const currentDay = now.getDate();
+    const currentMonth = now.getMonth();
+    
+    // Filtrar tareas según el período
+    const tasksInPeriod = mockTasks.filter(task => {
+      if (period === 'week') {
+        // Últimos 7 días
+        const dayDiff = currentDay - task.dueDate;
+        return task.dueMonth === currentMonth && dayDiff >= 0 && dayDiff <= 7;
+      } else {
+        // Mes actual
+        return task.dueMonth === currentMonth;
+      }
+    });
+
+    // Total de tareas
+    const total = tasksInPeriod.length;
+    const completed = tasksInPeriod.filter(t => t.completed).length;
+    const pending = total - completed;
+    const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+    // Tareas por prioridad
+    const alta = tasksInPeriod.filter(t => t.priority === 'alta');
+    const media = tasksInPeriod.filter(t => t.priority === 'media');
+    const baja = tasksInPeriod.filter(t => t.priority === 'baja');
+
+    const altaCompleted = alta.filter(t => t.completed).length;
+    const mediaCompleted = media.filter(t => t.completed).length;
+    const bajaCompleted = baja.filter(t => t.completed).length;
+
+    // Tiempo promedio (simulado basado en urgencia)
+    const avgTime = tasksInPeriod.reduce((acc, task) => {
+      const daysUntilDue = Math.abs(currentDay - task.dueDate);
+      return acc + Math.min(daysUntilDue, 7);
+    }, 0) / (tasksInPeriod.length || 1);
+
+    const roundedAvgTime = avgTime.toFixed(1);
+
+    // Simular comparación con período anterior (mejora aleatoria para demo)
+    const prevAvgTime = (parseFloat(roundedAvgTime) * 1.3).toFixed(1);
+    const improvement = ((parseFloat(prevAvgTime) - parseFloat(roundedAvgTime)) / parseFloat(prevAvgTime) * 100).toFixed(0);
+    const isImprovement = parseFloat(roundedAvgTime) < parseFloat(prevAvgTime);
+
+    // Tarea más rápida y más lenta (simulado)
+    const quickest = tasksInPeriod.find(t => t.effort === 'rapida' && t.completed);
+    const slowest = tasksInPeriod.find(t => t.effort === 'larga' && t.completed);
+
+    // Racha de productividad (simulado)
+    const streak = Math.min(tasksInPeriod.filter(t => t.completed).length, 7);
+
+    return {
+      total,
+      completed,
+      pending,
+      completionRate,
+      priority: {
+        alta: { total: alta.length, completed: altaCompleted },
+        media: { total: media.length, completed: mediaCompleted },
+        baja: { total: baja.length, completed: bajaCompleted },
+      },
+      avgTime: roundedAvgTime,
+      prevAvgTime,
+      improvement,
+      isImprovement,
+      quickest: quickest ? '0.5' : '1.2',
+      slowest: slowest ? '6.2' : '4.8',
+      streak,
+    };
+  }, [period]);
 
   return (
     <LinearGradient
@@ -42,42 +114,66 @@ export default function StatsScreen() {
           </View>
 
           {/* BOTONES SEMANA/MES */}
-          <View style={styles.toggleContainer}>
-            <TouchableOpacity style={styles.toggleButtonActive}>
-              <Text style={styles.toggleTextActive}>Semana</Text>
+          <Animatable.View animation="fadeIn" style={styles.toggleContainer}>
+            <TouchableOpacity 
+              style={period === 'week' ? styles.toggleButtonActive : styles.toggleButtonInactive}
+              onPress={() => setPeriod('week')}
+              activeOpacity={0.8}
+            >
+              <Text style={period === 'week' ? styles.toggleTextActive : styles.toggleTextInactive}>
+                Semana
+              </Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.toggleButtonInactive}>
-              <Text style={styles.toggleTextInactive}>Mes</Text>
+            <TouchableOpacity 
+              style={period === 'month' ? styles.toggleButtonActive : styles.toggleButtonInactive}
+              onPress={() => setPeriod('month')}
+              activeOpacity={0.8}
+            >
+              <Text style={period === 'month' ? styles.toggleTextActive : styles.toggleTextInactive}>
+                Mes
+              </Text>
             </TouchableOpacity>
-          </View>
+          </Animatable.View>
 
-          {/* GRÁFICO PLACEHOLDER */}
-          <View style={styles.chartCard}>
-            <View style={styles.chartPlaceholder}>
-              <Ionicons name="bar-chart" size={80} color="#e0e0e0" />
-              <Text style={styles.chartPlaceholderText}>Gráfico de productividad</Text>
+          {/* RESUMEN RÁPIDO */}
+          <Animatable.View animation="fadeInUp" delay={100} style={styles.quickSummary}>
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryNumber}>{stats.total}</Text>
+              <Text style={styles.summaryLabel}>Total</Text>
             </View>
-          </View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryItem}>
+              <Text style={[styles.summaryNumber, { color: '#10b981' }]}>{stats.completed}</Text>
+              <Text style={styles.summaryLabel}>Completadas</Text>
+            </View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryItem}>
+              <Text style={[styles.summaryNumber, { color: '#f59e0b' }]}>{stats.pending}</Text>
+              <Text style={styles.summaryLabel}>Pendientes</Text>
+            </View>
+          </Animatable.View>
 
           {/* CARD TAREAS COMPLETADAS */}
-          <View style={styles.tasksCard}>
-            {/* Gráfico circular placeholder */}
-            <View style={styles.pieChartPlaceholder}>
-              <View style={styles.pieChart}>
-                <View style={[styles.pieSlice, { backgroundColor: '#d94e46' }]} />
-                <View style={[styles.pieSlice, { backgroundColor: '#f4d76f' }]} />
+          <Animatable.View animation="fadeInUp" delay={200} style={styles.tasksCard}>
+            {/* Gráfico circular simple */}
+            <View style={styles.pieChartContainer}>
+              <View style={styles.circularProgress}>
+                <View style={styles.circularProgressInner}>
+                  <Text style={styles.pieChartPercent}>{stats.completionRate}%</Text>
+                  <Text style={styles.pieChartLabel}>Completado</Text>
+                </View>
               </View>
             </View>
 
             {/* Leyenda */}
             <View style={styles.legend}>
               <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: '#f4d76f' }]} />
-                <Text style={styles.legendText}>Tareas completadas</Text>
+                <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
+                <Text style={styles.legendText}>Tareas completadas ({stats.completed})</Text>
               </View>
               <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: '#d94e46' }]} />
-                <Text style={styles.legendText}>Tareas no completadas</Text>
+                <View style={[styles.legendDot, { backgroundColor: '#ef4444' }]} />
+                <Text style={styles.legendText}>Tareas pendientes ({stats.pending})</Text>
               </View>
             </View>
 
@@ -85,31 +181,43 @@ export default function StatsScreen() {
             <View style={styles.prioritiesContainer}>
               <View style={[styles.priorityBadge, { backgroundColor: '#d94e46' }]}>
                 <Text style={styles.priorityText}>Prioridad alta</Text>
-                <Text style={styles.priorityCount}>4/5</Text>
+                <Text style={styles.priorityCount}>
+                  {stats.priority.alta.completed}/{stats.priority.alta.total}
+                </Text>
               </View>
               <View style={[styles.priorityBadge, { backgroundColor: '#e4d071' }]}>
                 <Text style={styles.priorityText}>Prioridad media</Text>
-                <Text style={styles.priorityCount}>10/14</Text>
+                <Text style={styles.priorityCount}>
+                  {stats.priority.media.completed}/{stats.priority.media.total}
+                </Text>
               </View>
               <View style={[styles.priorityBadge, { backgroundColor: '#8fd194' }]}>
                 <Text style={styles.priorityText}>Prioridad baja</Text>
-                <Text style={styles.priorityCount}>4/4</Text>
+                <Text style={styles.priorityCount}>
+                  {stats.priority.baja.completed}/{stats.priority.baja.total}
+                </Text>
               </View>
             </View>
 
             <Text style={styles.completionText}>
-              Esta semana completaste el 65% de tus tareas
+              {period === 'week' ? 'Esta semana' : 'Este mes'} completaste el {stats.completionRate}% de tus tareas
             </Text>
-          </View>
+          </Animatable.View>
 
           {/* RACHA DE PRODUCTIVIDAD */}
-          <View style={styles.streakCard}>
-            <Text style={styles.streakEmoji}>🔥</Text>
-            <Text style={styles.streakTitle}>¡5 Días de Productividad! ¡increíble!</Text>
-          </View>
+          {stats.streak > 0 && (
+            <Animatable.View animation="bounceIn" delay={300} style={styles.streakCard}>
+              <Text style={styles.streakEmoji}>🔥</Text>
+              <Text style={styles.streakTitle}>
+                ¡{stats.streak} {stats.streak === 1 ? 'Día' : 'Días'} de Productividad! 
+                {stats.streak >= 5 && ' ¡Increíble!'}
+                {stats.streak >= 3 && stats.streak < 5 && ' ¡Sigue así!'}
+              </Text>
+            </Animatable.View>
+          )}
 
           {/* CARD TIEMPO PROMEDIO */}
-          <View style={styles.mainCard}>
+          <Animatable.View animation="fadeInUp" delay={400} style={styles.mainCard}>
             {/* Header del card */}
             <View style={styles.cardHeader}>
               <LinearGradient
@@ -128,7 +236,7 @@ export default function StatsScreen() {
 
             {/* Número principal */}
             <View style={styles.mainNumberContainer}>
-              <Text style={styles.mainNumber}>{tiempoActual}</Text>
+              <Text style={styles.mainNumber}>{stats.avgTime}</Text>
               <Text style={styles.mainNumberUnit}>días</Text>
             </View>
             <Text style={styles.mainDescription}>
@@ -151,7 +259,7 @@ export default function StatsScreen() {
                 <View 
                   style={[
                     styles.progressIndicator,
-                    { left: `${(tiempoActual / 7) * 100}%` }
+                    { left: `${Math.min((parseFloat(stats.avgTime) / 7) * 100, 95)}%` }
                   ]}
                 />
               </View>
@@ -160,37 +268,39 @@ export default function StatsScreen() {
             {/* Comparación */}
             <View style={[
               styles.comparisonBox,
-              { backgroundColor: mejoraPositiva ? '#e8f5e9' : '#ffebee' }
+              { backgroundColor: stats.isImprovement ? '#e8f5e9' : '#ffebee' }
             ]}>
               <Ionicons 
-                name={mejoraPositiva ? 'trending-down' : 'trending-up'} 
+                name={stats.isImprovement ? 'trending-down' : 'trending-up'} 
                 size={20} 
-                color={mejoraPositiva ? '#4caf50' : '#f44336'} 
+                color={stats.isImprovement ? '#4caf50' : '#f44336'} 
               />
               <Text style={[
                 styles.comparisonPercent,
-                { color: mejoraPositiva ? '#2e7d32' : '#c62828' }
+                { color: stats.isImprovement ? '#2e7d32' : '#c62828' }
               ]}>
-                {mejora}% {mejoraPositiva ? 'más rápido' : 'más lento'}
+                {stats.improvement}% {stats.isImprovement ? 'más rápido' : 'más lento'}
               </Text>
-              <Text style={styles.comparisonText}>que la semana pasada</Text>
+              <Text style={styles.comparisonText}>
+                que {period === 'week' ? 'la semana pasada' : 'el mes pasado'}
+              </Text>
             </View>
-          </View>
+          </Animatable.View>
 
           {/* MINI CARDS */}
-          <View style={styles.miniCardsRow}>
+          <Animatable.View animation="fadeInUp" delay={500} style={styles.miniCardsRow}>
             <View style={styles.miniCard}>
               <Text style={styles.miniCardLabel}>Más rápida</Text>
-              <Text style={styles.miniCardValue}>0.5d</Text>
+              <Text style={styles.miniCardValue}>{stats.quickest}d</Text>
               <Text style={styles.miniCardDescription}>Tarea completada</Text>
             </View>
             
             <View style={styles.miniCard}>
               <Text style={styles.miniCardLabel}>Más lenta</Text>
-              <Text style={styles.miniCardValue}>6.2d</Text>
+              <Text style={styles.miniCardValue}>{stats.slowest}d</Text>
               <Text style={styles.miniCardDescription}>Tarea completada</Text>
             </View>
-          </View>
+          </Animatable.View>
 
         </ScrollView>
       </SafeAreaView>
@@ -246,15 +356,20 @@ const styles = StyleSheet.create({
     marginHorizontal: 80,
     marginBottom: 20,
     padding: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   toggleButtonActive: {
     flex: 1,
     paddingVertical: 8,
     borderRadius: 16,
     backgroundColor: '#fff',
-    shadowColor: '#000',
+    shadowColor: '#3b6cff',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.2,
     shadowRadius: 4,
     elevation: 3,
   },
@@ -262,6 +377,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 8,
     borderRadius: 16,
+    backgroundColor: 'transparent',
   },
   toggleTextActive: {
     textAlign: 'center',
@@ -274,29 +390,40 @@ const styles = StyleSheet.create({
     color: '#999',
   },
 
-  // Chart Card
-  chartCard: {
+  // Quick Summary
+  quickSummary: {
+    flexDirection: 'row',
     backgroundColor: '#fff',
     marginHorizontal: 20,
     marginBottom: 20,
-    borderRadius: 24,
+    borderRadius: 20,
     padding: 20,
-    height: 200,
+    alignItems: 'center',
+    justifyContent: 'space-around',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 5,
   },
-  chartPlaceholder: {
-    flex: 1,
+  summaryItem: {
     alignItems: 'center',
-    justifyContent: 'center',
   },
-  chartPlaceholderText: {
-    marginTop: 8,
-    color: '#999',
-    fontSize: 14,
+  summaryNumber: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#3b6cff',
+    marginBottom: 4,
+  },
+  summaryLabel: {
+    fontSize: 12,
+    color: '#666',
+    fontWeight: '600',
+  },
+  summaryDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: '#e0e0e0',
   },
 
   // Tasks Card
@@ -312,19 +439,36 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 10,
   },
-  pieChartPlaceholder: {
+  pieChartContainer: {
     alignItems: 'center',
     marginBottom: 20,
   },
-  pieChart: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    overflow: 'hidden',
-    flexDirection: 'row',
+  circularProgress: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: '#ef4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
   },
-  pieSlice: {
-    flex: 1,
+  circularProgressInner: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pieChartPercent: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#1a1a1a',
+  },
+  pieChartLabel: {
+    fontSize: 11,
+    color: '#666',
+    marginTop: 2,
   },
   legend: {
     marginBottom: 16,

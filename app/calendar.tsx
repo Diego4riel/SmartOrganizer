@@ -1,35 +1,108 @@
+// Este archivo se llama calendar.tsx y define la pantalla del calendario en una aplicación de gestión de tareas.
+
+import { getTasksByDate } from '@/constants/taskData';
+import { useDateContext } from '@/contexts/DateContext';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function CalendarScreen() {
   const router = useRouter();
-  const [selectedDate, setSelectedDate] = useState(24);
+  const { calendarDate, setCalendarDate } = useDateContext(); 
+  
+  const [currentMonth, setCurrentMonth] = useState(calendarDate.getMonth());
+  const [currentYear, setCurrentYear] = useState(calendarDate.getFullYear());
 
+  const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 
+                      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  
   const daysOfWeek = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
-  const daysInMonth = [ 
-    { day: 29, isCurrentMonth: false },
-    { day: 30, isCurrentMonth: false },
-    { day: 31, isCurrentMonth: false },
-    ...Array.from({ length: 30 }, (_, i) => ({ day: i + 1, isCurrentMonth: true })),
-    { day: 1, isCurrentMonth: false },
-    { day: 2, isCurrentMonth: false },
-  ];
+  // Sincronizar mes actual cuando cambia la fecha seleccionada desde otra pantalla
+  useEffect(() => {
+    setCurrentMonth(calendarDate.getMonth());
+    setCurrentYear(calendarDate.getFullYear());
+  }, [calendarDate]);
 
+  const goToPreviousMonth = () => {
+    if (currentMonth === 0) {
+      setCurrentMonth(11);
+      setCurrentYear(currentYear - 1);
+    } else {
+      setCurrentMonth(currentMonth - 1);
+    }
+  };
+
+  const goToNextMonth = () => {
+    if (currentMonth === 11) {
+      setCurrentMonth(0);
+      setCurrentYear(currentYear + 1);
+    } else {
+      setCurrentMonth(currentMonth + 1);
+    }
+  };
+
+  // Calcular días del mes actual
+  const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
+  const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
+
+  // Días del mes anterior
+  const daysInPrevMonth = new Date(currentYear, currentMonth, 0).getDate();
+  const prevMonthDays = Array.from(
+    { length: adjustedFirstDay },
+    (_, i) => ({ day: daysInPrevMonth - adjustedFirstDay + i + 1, isCurrentMonth: false })
+  );
+
+  // Días del mes actual
+  const currentMonthDays = Array.from(
+    { length: daysInCurrentMonth },
+    (_, i) => ({ day: i + 1, isCurrentMonth: true })
+  );
+
+  // Días del siguiente mes
+  const totalDays = prevMonthDays.length + currentMonthDays.length;
+  const nextMonthDaysCount = totalDays % 7 === 0 ? 0 : 7 - (totalDays % 7);
+  const nextMonthDays = Array.from(
+    { length: nextMonthDaysCount },
+    (_, i) => ({ day: i + 1, isCurrentMonth: false })
+  );
+
+  const daysInMonth = [...prevMonthDays, ...currentMonthDays, ...nextMonthDays];
+
+  // Obtener fecha actual
+  const now = new Date();
+  const todayDay = now.getDate();
+  const todayMonth = now.getMonth();
+  const todayYear = now.getFullYear();
+
+  // Obtener tareas del día seleccionado
+  const tasksForSelectedDate = getTasksByDate(
+    calendarDate.getDate(),
+    calendarDate.getMonth(),
+    calendarDate.getFullYear()
+  );
+  
   const tasksByPriority = {
-    alta: [
-      'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Maecenas semper.',
-      'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Maecenas semper.',
-    ],
-    media: [
-      'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Maecenas semper.',
-      'Maecenas semper sit amet.',
-    ],
-    baja: ['Lorem ipsum dolor sit amet, consectetur adipiscing elit.'],
+    alta: tasksForSelectedDate.filter(t => t.priority === 'alta'),
+    media: tasksForSelectedDate.filter(t => t.priority === 'media'),
+    baja: tasksForSelectedDate.filter(t => t.priority === 'baja'),
+  };
+
+  const getPriorityColor = (priority: 'alta' | 'media' | 'baja') => {
+    if (priority === 'alta') return '#d94e46';
+    if (priority === 'media') return '#e4d071';
+    if (priority === 'baja') return '#8fd194';
+    return '#d94e46';
+  };
+
+  // Manejar selección de día
+  const handleDayPress = (day: number) => {
+    const newDate = new Date(currentYear, currentMonth, day);
+    setCalendarDate(newDate);
   };
 
   return (
@@ -43,10 +116,20 @@ export default function CalendarScreen() {
         {/* HEADER */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.menuButton}>
-            <Ionicons name="menu" size={26} color="#fff" />
+            <Ionicons name="arrow-back" size={26} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.monthTitle}>Septiembre</Text>
-          <View style={styles.headerSpace} />
+          <View style={styles.monthTitleContainer}>
+            <View style={styles.monthNavigation}>
+              <TouchableOpacity onPress={goToPreviousMonth} style={styles.navButton}>
+                <Ionicons name="chevron-back" size={20} color="#fff" />
+              </TouchableOpacity>
+              <Text style={styles.monthTitle}>{monthNames[currentMonth]} {currentYear}</Text>
+              <TouchableOpacity onPress={goToNextMonth} style={styles.navButton}>
+                <Ionicons name="chevron-forward" size={20} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <View style={styles.menuButton} />
         </View>
 
         {/* CALENDARIO */}
@@ -67,14 +150,34 @@ export default function CalendarScreen() {
           {/* Días */}
           <View style={styles.daysGrid}>
             {daysInMonth.map((item, index) => {
-              const isSelected = item.day === selectedDate && item.isCurrentMonth;
-              const isToday = item.day === 24 && item.isCurrentMonth;
+              const isSelected = 
+                item.day === calendarDate.getDate() && 
+                currentMonth === calendarDate.getMonth() &&
+                currentYear === calendarDate.getFullYear() &&
+                item.isCurrentMonth;
+              
+              const isToday = 
+                item.day === todayDay && 
+                currentMonth === todayMonth && 
+                currentYear === todayYear && 
+                item.isCurrentMonth;
+              
+              // Obtener tareas del día
+              const dayTasks = item.isCurrentMonth ? getTasksByDate(item.day, currentMonth, currentYear) : [];
+              const hasAlta = dayTasks.some(t => t.priority === 'alta');
+              const hasMedia = dayTasks.some(t => t.priority === 'media');
+              const hasBaja = dayTasks.some(t => t.priority === 'baja');
+              
+              const priorityDots = [];
+              if (hasAlta) priorityDots.push('#d94e46');
+              if (hasMedia) priorityDots.push('#e4d071');
+              if (hasBaja) priorityDots.push('#8fd194');
 
               return (
                 <TouchableOpacity
                   key={index}
                   style={styles.dayCell}
-                  onPress={() => item.isCurrentMonth && setSelectedDate(item.day)}
+                  onPress={() => item.isCurrentMonth && handleDayPress(item.day)}
                   activeOpacity={0.7}
                 >
                   <View
@@ -94,6 +197,16 @@ export default function CalendarScreen() {
                       {item.day}
                     </Text>
                   </View>
+                  {priorityDots.length > 0 && !isSelected && (
+                    <View style={styles.priorityDotsContainer}>
+                      {priorityDots.map((color, i) => (
+                        <View
+                          key={i}
+                          style={[styles.priorityDot, { backgroundColor: color }]}
+                        />
+                      ))}
+                    </View>
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -108,34 +221,84 @@ export default function CalendarScreen() {
         >
           {/* Fecha seleccionada */}
           <View style={styles.selectedDateHeader}>
-            <Text style={styles.selectedDateNumber}>{selectedDate}</Text>
-            <Text style={styles.selectedDateDay}>Sáb</Text>
+            <Text style={styles.selectedDateNumber}>{calendarDate.getDate()}</Text>
+            <Text style={styles.selectedDateDay}>
+              {monthNames[calendarDate.getMonth()].slice(0, 3)}
+            </Text>
           </View>
 
-          {/* Prioridades */}
-          {[
-            { color: '#d94e46', title: 'Prioridad alta', tasks: tasksByPriority.alta },
-            { color: '#e4d071', title: 'Prioridad media', tasks: tasksByPriority.media },
-            { color: '#8fd194', title: 'Prioridad baja', tasks: tasksByPriority.baja },
-          ].map((prio, index) => (
-            <View key={index} style={styles.prioritySection}>
-              <View style={[styles.priorityHeader, { backgroundColor: prio.color }]}>
-                <Text style={styles.priorityTitle}>{prio.title}</Text>
-                <Ionicons name="chevron-up" size={20} color="#000" />
-              </View>
-
-              {prio.tasks && (
-                <View style={styles.tasksList}>
-                  {prio.tasks.map((task, i) => (
-                    <View key={i} style={styles.taskItem}>
-                      <Text style={styles.bulletPoint}>•</Text>
-                      <Text style={styles.taskText}>{task}</Text>
+          {/* Mostrar mensaje si no hay tareas */}
+          {tasksForSelectedDate.length === 0 ? (
+            <View style={styles.noTasksContainer}>
+              <Ionicons name="calendar-outline" size={48} color="#cbd5e1" />
+              <Text style={styles.noTasksText}>No hay tareas para este día</Text>
+            </View>
+          ) : (
+            <>
+              {/* Prioridad Alta */}
+              {tasksByPriority.alta.length > 0 && (
+                <View style={styles.prioritySection}>
+                  <View style={[styles.priorityHeader, { backgroundColor: getPriorityColor('alta') }]}>
+                    <Text style={styles.priorityTitle}>Prioridad alta</Text>
+                    <View style={styles.taskCount}>
+                      <Text style={styles.taskCountText}>{tasksByPriority.alta.length}</Text>
                     </View>
-                  ))}
+                  </View>
+
+                  <View style={styles.tasksList}>
+                    {tasksByPriority.alta.map((task) => (
+                      <View key={task.id} style={styles.taskItem}>
+                        <View style={[styles.taskBullet, { backgroundColor: getPriorityColor('alta') }]} />
+                        <Text style={styles.taskText}>{task.title}</Text>
+                      </View>
+                    ))}
+                  </View>
                 </View>
               )}
-            </View>
-          ))}
+
+              {/* Prioridad Media */}
+              {tasksByPriority.media.length > 0 && (
+                <View style={styles.prioritySection}>
+                  <View style={[styles.priorityHeader, { backgroundColor: getPriorityColor('media') }]}>
+                    <Text style={styles.priorityTitle}>Prioridad media</Text>
+                    <View style={styles.taskCount}>
+                      <Text style={styles.taskCountText}>{tasksByPriority.media.length}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.tasksList}>
+                    {tasksByPriority.media.map((task) => (
+                      <View key={task.id} style={styles.taskItem}>
+                        <View style={[styles.taskBullet, { backgroundColor: getPriorityColor('media') }]} />
+                        <Text style={styles.taskText}>{task.title}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              {/* Prioridad Baja */}
+              {tasksByPriority.baja.length > 0 && (
+                <View style={styles.prioritySection}>
+                  <View style={[styles.priorityHeader, { backgroundColor: getPriorityColor('baja') }]}>
+                    <Text style={styles.priorityTitle}>Prioridad baja</Text>
+                    <View style={styles.taskCount}>
+                      <Text style={styles.taskCountText}>{tasksByPriority.baja.length}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.tasksList}>
+                    {tasksByPriority.baja.map((task) => (
+                      <View key={task.id} style={styles.taskItem}>
+                        <View style={[styles.taskBullet, { backgroundColor: getPriorityColor('baja') }]} />
+                        <Text style={styles.taskText}>{task.title}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
+            </>
+          )}
         </ScrollView>
       </SafeAreaView>
     </LinearGradient>
@@ -159,12 +322,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  monthTitleContainer: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  monthNavigation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  navButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   monthTitle: {
     fontSize: 22,
     fontWeight: '800',
     color: '#fff',
+    minWidth: 180,
+    textAlign: 'center',
   },
-  headerSpace: { width: 40 },
 
   calendarCard: {
     backgroundColor: '#fff',
@@ -192,30 +371,43 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
 
-daysGrid: {
-  flexDirection: 'row',
-  flexWrap: 'wrap',
-  justifyContent: 'space-between',
-},
-dayCell: {
-  width: '14.28%',
-  aspectRatio: 1,
-  alignItems: 'center',
-  justifyContent: 'center',
-  paddingVertical: 2,
-},
+  daysGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  dayCell: {
+    width: '14.28%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 2,
+  },
   dayCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
   daySelected: { backgroundColor: '#4f7dff' },
   dayToday: { borderWidth: 2, borderColor: '#4f7dff' },
   dayText: { fontSize: 14, fontWeight: '600', color: '#000' },
   dayTextInactive: { color: '#bbb' },
   dayTextSelected: { color: '#fff', fontWeight: '800' },
+  
+  priorityDotsContainer: {
+    position: 'absolute',
+    bottom: 4,
+    flexDirection: 'row',
+    gap: 3,
+  },
+  priorityDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+  },
 
   whiteSection: {
     flex: 1,
@@ -238,6 +430,18 @@ dayCell: {
   selectedDateNumber: { fontSize: 36, fontWeight: '800', color: '#000' },
   selectedDateDay: { fontSize: 18, fontWeight: '600', color: '#666' },
 
+  noTasksContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+  },
+  noTasksText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#94a3b8',
+    fontWeight: '500',
+  },
+
   prioritySection: {
     marginHorizontal: 20,
     marginBottom: 16,
@@ -248,6 +452,7 @@ dayCell: {
     shadowOpacity: 0.08,
     shadowRadius: 6,
     elevation: 3,
+    overflow: 'hidden',
   },
   priorityHeader: {
     flexDirection: 'row',
@@ -255,12 +460,40 @@ dayCell: {
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
   },
   priorityTitle: { fontSize: 15, fontWeight: '700', color: 'rgba(0,0,0,0.8)' },
-  tasksList: { backgroundColor: '#fff', padding: 16, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
-  taskItem: { flexDirection: 'row', marginBottom: 8, paddingRight: 8 },
-  bulletPoint: { fontSize: 16, marginRight: 8, color: '#000', fontWeight: '700' },
-  taskText: { flex: 1, fontSize: 13, lineHeight: 20, color: '#333' },
+  taskCount: {
+    backgroundColor: 'rgba(0,0,0,0.15)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  taskCountText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: 'rgba(0,0,0,0.7)',
+  },
+  tasksList: { 
+    backgroundColor: '#fff', 
+    padding: 16,
+  },
+  taskItem: { 
+    flexDirection: 'row', 
+    marginBottom: 12,
+    alignItems: 'flex-start',
+  },
+  taskBullet: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginTop: 6,
+    marginRight: 12,
+  },
+  taskText: { 
+    flex: 1, 
+    fontSize: 14, 
+    lineHeight: 20, 
+    color: '#334155',
+    fontWeight: '500',
+  },
 });
