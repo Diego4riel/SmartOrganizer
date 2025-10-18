@@ -1,3 +1,5 @@
+// 📁 app/index.tsx
+
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -15,7 +17,7 @@ import {
   exportarBaseDeDatos,
   initDatabase,
   obtenerTodasLasTareas
-} from '../../src/database/database';
+} from '../../src/database/database'; // ⬅️ ruta corregida
 
 // Tipo para las tareas
 type Task = {
@@ -35,9 +37,12 @@ export default function HomeScreen() {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [modalView, setModalView] = useState<'list' | 'detail' | 'add'>('list');
   const [fromList, setFromList] = useState(false);
-  const [dbReady, setDbReady] = useState(false); // 👈 NUEVO
+  const [dbReady, setDbReady] = useState(false);
   const insets = useSafeAreaInsets();
   const router = useRouter();
+
+  // Evita doble inicialización en dev (StrictMode / Fast Refresh)
+  const didInit = useRef(false);
 
   // Estados para formulario
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -50,35 +55,26 @@ export default function HomeScreen() {
   const [taskCounts, setTaskCounts] = useState({ porHacer: 0, enCurso: 0, finalizadas: 0 });
 
   // =============================
-  // 🔹 Inicializar Base de Datos
+  // 🔹 Inicializar Base de Datos (robusto a remounts)
   // =============================
-useEffect(() => {
-  let initialized = false;
+  useEffect(() => {
+    if (didInit.current) return;
+    didInit.current = true;
 
-const init = async () => {
-  try {
-    console.log('Inicializando base de datos...');
-    const database = await ensureDatabaseLoaded();
+    const init = async () => {
+      try {
+        console.log('Inicializando base de datos...');
+        await ensureDatabaseLoaded(); // abre y deja lista la ref global
+        await initDatabase();         // crea/verifica tablas
+        setDbReady(true);
+        console.log('✅ Base de datos lista para usarse');
+      } catch (error) {
+        console.error('❌ Error global al inicializar:', error);
+      }
+    };
 
-    if (!database || typeof database.execAsync !== 'function') {
-      console.warn('⚠️ La base de datos aún no está lista, se omite el primer intento.');
-      return;
-    }
-
-    await initDatabase(database);
-    setDbReady(true);
-    console.log('✅ Base de datos lista para usarse');
-  } catch (error) {
-    console.error('❌ Error global al inicializar:', error);
-  }
-};
-
-
-  init();
-}, []);
-
-
-
+    init();
+  }, []);
 
   // =============================
   // 🔹 Cargar tareas una vez lista la DB
@@ -143,7 +139,7 @@ const init = async () => {
     try {
       // Convertir la fecha si existe
       const fechaDB = newTaskDate ? convertirFechaADB(newTaskDate) : new Date().toISOString().split('T')[0];
-      
+
       const nuevaTarea = crearTarea(
         newTaskTitle.trim(),
         newTaskDescription.trim() || '',
@@ -221,13 +217,6 @@ const init = async () => {
   // Filtrar tareas por prioridad
   const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') => {
     return allTasks.filter(task => task.priority === priority);
-  };
-
-  // Truncar descripción
-  const truncateText = (text: string, maxLength: number) => {
-    if (!text) return '';
-    if (text.length <= maxLength) return text;
-    return text.substring(0, maxLength) + '...';
   };
 
   return (

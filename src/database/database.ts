@@ -1,7 +1,7 @@
 // 📁 src/database/database.ts
 
 import { Asset } from 'expo-asset';
-import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system/legacy'; // ⬅️ usa legacy para evitar error de tipos
 import * as SQLite from 'expo-sqlite';
 
 // ===============================
@@ -11,16 +11,29 @@ const DB_NAME = 'smart_organizer.db';
 let db: SQLite.SQLiteDatabase | null = null;
 
 // ===============================
+// 🔑 Helper para tener siempre una DB válida (robusto a Fast Refresh)
+// ===============================
+const getDbSync = (): SQLite.SQLiteDatabase => {
+  if (!db) {
+    // Reabre la base si la referencia global se perdió tras un refresh
+    db = SQLite.openDatabaseSync(DB_NAME);
+    console.log('🔁 DB reabierta con openDatabaseSync');
+  }
+  return db;
+};
+
+// ===============================
 // 🧠 COPIA INICIAL DE LA BASE EXISTENTE (DESDE ASSETS)
 // ===============================
-// ✅ Modifica esto en database.ts
 export const ensureDatabaseLoaded = async (): Promise<SQLite.SQLiteDatabase> => {
   try {
     const sqliteDir = FileSystem.documentDirectory + 'SQLite/';
     const dbPath = sqliteDir + DB_NAME;
 
     const folderInfo = await FileSystem.getInfoAsync(sqliteDir);
-    if (!folderInfo.exists) await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
+    if (!folderInfo.exists) {
+      await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
+    }
 
     const fileInfo = await FileSystem.getInfoAsync(dbPath);
     if (!fileInfo.exists) {
@@ -32,9 +45,10 @@ export const ensureDatabaseLoaded = async (): Promise<SQLite.SQLiteDatabase> => 
     } else {
       console.log('📂 Base de datos ya existente en sandbox');
     }
-    console.log("SQLite keys:", Object.keys(SQLite));
+
+    console.log('SQLite keys:', Object.keys(SQLite));
     const dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
-    db = dbInstance;
+    db = dbInstance; // guarda referencia global
     console.log('✅ Conexión a la base de datos establecida');
     return dbInstance;
   } catch (error) {
@@ -43,28 +57,12 @@ export const ensureDatabaseLoaded = async (): Promise<SQLite.SQLiteDatabase> => 
   }
 };
 
-
-
 // ===============================
-// ⚙️ FUNCIONES DE EXPORTACIÓN
+// 📦 INICIALIZACIÓN DE TABLAS (idempotente)
 // ===============================
-export const exportarBaseDeDatos = async () => {
+export const initDatabase = async () => {
   try {
-    const origen = FileSystem.documentDirectory + 'SQLite/' + DB_NAME;
-    const destino = FileSystem.cacheDirectory + 'smart_organizer_export.db';
-    await FileSystem.copyAsync({ from: origen, to: destino });
-    console.log('✅ Base exportada correctamente');
-    console.log('📂 Archivo guardado en:', destino);
-  } catch (error) {
-    console.error('❌ Error al exportar BD:', error);
-  }
-};
-
-// ===============================
-// 📦 INICIALIZACIÓN DE TABLAS (solo si no existe)
-// ===============================
-export const initDatabase = async (database: SQLite.SQLiteDatabase) => {
-  try {
+    const database = getDbSync();
     await database.execAsync(`
       CREATE TABLE IF NOT EXISTS tareas (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,6 +80,20 @@ export const initDatabase = async (database: SQLite.SQLiteDatabase) => {
   }
 };
 
+// ===============================
+// ⚙️ FUNCIONES DE EXPORTACIÓN
+// ===============================
+export const exportarBaseDeDatos = async () => {
+  try {
+    const origen = FileSystem.documentDirectory + 'SQLite/' + DB_NAME;
+    const destino = FileSystem.cacheDirectory + 'smart_organizer_export.db';
+    await FileSystem.copyAsync({ from: origen, to: destino });
+    console.log('✅ Base exportada correctamente');
+    console.log('📂 Archivo guardado en:', destino);
+  } catch (error) {
+    console.error('❌ Error al exportar BD:', error);
+  }
+};
 
 // ===============================
 // 🧩 MODELOS Y OPERACIONES CRUD
@@ -104,13 +116,9 @@ export const crearTarea = (
   fechavencimiento: string,
   fechainicio: string = new Date().toISOString().split('T')[0]
 ): TareaDB | null => {
-  if (!db) {
-    console.error('❌ La base de datos no está inicializada');
-    return null;
-  }
-
+  const database = getDbSync();
   try {
-    const result = db.runSync(
+    const result = database.runSync(
       `INSERT INTO tareas (titulo, descripcion, prioridad, fechavencimiento, fechainicio, terminada)
        VALUES (?, ?, ?, ?, ?, 0)`,
       [titulo, descripcion, prioridad, fechavencimiento, fechainicio]
@@ -125,9 +133,9 @@ export const crearTarea = (
 
 // Obtener tarea por ID
 export const obtenerTareaPorId = (id: number): TareaDB | null => {
-  if (!db) return null;
+  const database = getDbSync();
   try {
-    const result = db.getFirstSync<TareaDB>('SELECT * FROM tareas WHERE id = ?', [id]);
+    const result = database.getFirstSync<TareaDB>('SELECT * FROM tareas WHERE id = ?', [id]);
     return result || null;
   } catch (error) {
     console.error('Error al obtener tarea por ID:', error);
@@ -137,9 +145,9 @@ export const obtenerTareaPorId = (id: number): TareaDB | null => {
 
 // Obtener todas las tareas
 export const obtenerTodasLasTareas = (): TareaDB[] => {
-  if (!db) return [];
+  const database = getDbSync();
   try {
-    const tareas = db.getAllSync<TareaDB>('SELECT * FROM tareas ORDER BY fechavencimiento ASC');
+    const tareas = database.getAllSync<TareaDB>('SELECT * FROM tareas ORDER BY fechavencimiento ASC');
     return tareas;
   } catch (error) {
     console.error('Error al obtener todas las tareas:', error);
@@ -149,9 +157,9 @@ export const obtenerTodasLasTareas = (): TareaDB[] => {
 
 // Obtener tareas por prioridad
 export const obtenerTareasPorPrioridad = (prioridad: 'alta' | 'media' | 'baja'): TareaDB[] => {
-  if (!db) return [];
+  const database = getDbSync();
   try {
-    return db.getAllSync<TareaDB>(
+    return database.getAllSync<TareaDB>(
       'SELECT * FROM tareas WHERE prioridad = ? ORDER BY fechavencimiento ASC',
       [prioridad]
     );
@@ -163,9 +171,9 @@ export const obtenerTareasPorPrioridad = (prioridad: 'alta' | 'media' | 'baja'):
 
 // Obtener tareas por estado
 export const obtenerTareasPorEstado = (terminada: boolean): TareaDB[] => {
-  if (!db) return [];
+  const database = getDbSync();
   try {
-    return db.getAllSync<TareaDB>(
+    return database.getAllSync<TareaDB>(
       'SELECT * FROM tareas WHERE terminada = ? ORDER BY fechavencimiento ASC',
       [terminada ? 1 : 0]
     );
@@ -186,21 +194,21 @@ export const actualizarTarea = (
     terminada?: boolean;
   }
 ): boolean => {
-  if (!db) return false;
+  const database = getDbSync();
   try {
     const campos: string[] = [];
     const valores: any[] = [];
 
-    if (datos.titulo) { campos.push('titulo = ?'); valores.push(datos.titulo); }
-    if (datos.descripcion) { campos.push('descripcion = ?'); valores.push(datos.descripcion); }
-    if (datos.prioridad) { campos.push('prioridad = ?'); valores.push(datos.prioridad); }
-    if (datos.fechavencimiento) { campos.push('fechavencimiento = ?'); valores.push(datos.fechavencimiento); }
+    if (datos.titulo !== undefined) { campos.push('titulo = ?'); valores.push(datos.titulo); }
+    if (datos.descripcion !== undefined) { campos.push('descripcion = ?'); valores.push(datos.descripcion); }
+    if (datos.prioridad !== undefined) { campos.push('prioridad = ?'); valores.push(datos.prioridad); }
+    if (datos.fechavencimiento !== undefined) { campos.push('fechavencimiento = ?'); valores.push(datos.fechavencimiento); }
     if (datos.terminada !== undefined) { campos.push('terminada = ?'); valores.push(datos.terminada ? 1 : 0); }
 
     if (!campos.length) return false;
 
     valores.push(id);
-    db.runSync(`UPDATE tareas SET ${campos.join(', ')} WHERE id = ?`, valores);
+    database.runSync(`UPDATE tareas SET ${campos.join(', ')} WHERE id = ?`, valores);
     console.log('✏️ Tarea actualizada:', id);
     return true;
   } catch (error) {
@@ -211,9 +219,9 @@ export const actualizarTarea = (
 
 // Alternar estado de tarea
 export const toggleTareaTerminada = (id: number, terminada: boolean): boolean => {
-  if (!db) return false;
+  const database = getDbSync();
   try {
-    db.runSync('UPDATE tareas SET terminada = ? WHERE id = ?', [terminada ? 1 : 0, id]);
+    database.runSync('UPDATE tareas SET terminada = ? WHERE id = ?', [terminada ? 1 : 0, id]);
     console.log('🔁 Estado actualizado:', id);
     return true;
   } catch (error) {
@@ -224,9 +232,9 @@ export const toggleTareaTerminada = (id: number, terminada: boolean): boolean =>
 
 // Eliminar tarea
 export const eliminarTarea = (id: number): boolean => {
-  if (!db) return false;
+  const database = getDbSync();
   try {
-    db.runSync('DELETE FROM tareas WHERE id = ?', [id]);
+    database.runSync('DELETE FROM tareas WHERE id = ?', [id]);
     console.log('🗑️ Tarea eliminada:', id);
     return true;
   } catch (error) {
@@ -237,9 +245,9 @@ export const eliminarTarea = (id: number): boolean => {
 
 // Eliminar todas
 export const eliminarTodasLasTareas = (): boolean => {
-  if (!db) return false;
+  const database = getDbSync();
   try {
-    db.runSync('DELETE FROM tareas');
+    database.runSync('DELETE FROM tareas');
     console.log('🗑️ Todas las tareas eliminadas');
     return true;
   } catch (error) {
@@ -250,10 +258,10 @@ export const eliminarTodasLasTareas = (): boolean => {
 
 // Contar tareas por estado
 export const contarTareasPorEstado = (): { porHacer: number; enCurso: number; finalizadas: number } => {
-  if (!db) return { porHacer: 0, enCurso: 0, finalizadas: 0 };
+  const database = getDbSync();
   try {
-    const total = db.getFirstSync<{ count: number }>('SELECT COUNT(*) as count FROM tareas WHERE terminada = 0');
-    const finalizadas = db.getFirstSync<{ count: number }>('SELECT COUNT(*) as count FROM tareas WHERE terminada = 1');
+    const total = database.getFirstSync<{ count: number }>('SELECT COUNT(*) as count FROM tareas WHERE terminada = 0');
+    const finalizadas = database.getFirstSync<{ count: number }>('SELECT COUNT(*) as count FROM tareas WHERE terminada = 1');
     return { porHacer: total?.count || 0, enCurso: 0, finalizadas: finalizadas?.count || 0 };
   } catch (error) {
     console.error('Error al contar tareas:', error);
