@@ -21,11 +21,10 @@ import {
   convertirFechaADB,
   convertirTareaDBaTask,
   crearTarea,
-  ensureDatabaseLoaded,
+  ensureDatabaseLoaded, // 👈 solo aseguramos la DB aquí
   exportarBaseDeDatos,
-  initDatabase,
   obtenerTodasLasTareas,
-} from '../../src/database/database';
+} from '../../src/database/database'; // 👈 mantiene tu ruta correcta
 
 // Tipo para las tareas
 type Task = {
@@ -33,7 +32,7 @@ type Task = {
   title: string;
   description?: string;
   priority: 'alta' | 'media' | 'baja';
-  dueDate?: string;
+  dueDate?: string | null;
   completed?: boolean;
 };
 
@@ -66,31 +65,26 @@ export default function HomeScreen() {
   const router = useRouter();
 
   // =============================
-  // 🔹 Inicializar Base de Datos (robusto a remounts)
+  // 🔹 Asegurar instancia de DB (init real se hace en _layout.tsx)
   // =============================
   useEffect(() => {
     if (didInit.current) return;
     didInit.current = true;
 
-    const init = async () => {
+    (async () => {
       try {
-        console.log('Inicializando base de datos...');
-        await ensureDatabaseLoaded(); // abre y deja lista la ref global
-        await initDatabase(); // crea/verifica tablas
+        await ensureDatabaseLoaded(); // 👈 no llamamos initDatabase aquí
         setDbReady(true);
-        console.log('✅ Base de datos lista para usarse');
       } catch (error) {
-        console.error('❌ Error global al inicializar:', error);
+        console.error('❌ Error al asegurar DB:', error);
       }
-    };
-
-    init();
+    })();
   }, []);
 
   // =============================
-  // 🔹 Cargar tareas una vez lista la DB
+  // 🔹 Cargar tareas cuando la DB esté lista
   // =============================
-  const cargarTareas = () => {
+  const cargarTareas = useCallback(() => {
     try {
       const tareasDB = obtenerTodasLasTareas();
       const tareasConvertidas = tareasDB.map(convertirTareaDBaTask);
@@ -104,22 +98,13 @@ export default function HomeScreen() {
       console.error('Error al cargar tareas:', error);
       Alert.alert('Error', 'No se pudieron cargar las tareas');
     }
-  };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      if (dbReady) {
-        cargarTareas();
-      }
-    }, [dbReady])
+      if (dbReady) cargarTareas();
+    }, [dbReady, cargarTareas])
   );
-
-  useEffect(() => {
-    if (dbReady) {
-      const tareas = obtenerTodasLasTareas();
-      console.log('Tareas en BD:', tareas);
-    }
-  }, [dbReady]);
 
   // =============================
   // 🔹 Helpers UI/UX
@@ -191,17 +176,23 @@ export default function HomeScreen() {
       Alert.alert('Error', 'El título es obligatorio');
       return;
     }
+    if (!dbReady) {
+      Alert.alert('Base de datos', 'La base de datos aún se está inicializando. Intenta de nuevo en un momento.');
+      return;
+    }
 
     try {
-      const fechaDB = newTaskDate
-        ? convertirFechaADB(newTaskDate)
-        : new Date().toISOString().split('T')[0];
+      // convertirFechaADB debe devolver string | null (nunca undefined)
+      const fechaDB =
+        newTaskDate && newTaskDate.trim().length > 0
+          ? convertirFechaADB(newTaskDate.trim()) // string | null
+          : new Date().toISOString().slice(0, 10);
 
       const nuevaTarea = crearTarea(
         newTaskTitle.trim(),
         newTaskDescription.trim() || '',
         newTaskPriority,
-        fechaDB
+        fechaDB ?? null // 👈 nunca pases undefined al driver nativo
       );
 
       if (nuevaTarea) {
@@ -213,8 +204,8 @@ export default function HomeScreen() {
         Alert.alert('Error', 'No se pudo crear la tarea');
       }
     } catch (error) {
-      console.error('Error al guardar tarea:', error);
-      Alert.alert('Error', 'Hubo un problema al guardar la tarea');
+      console.error('Error al crear tarea:', error);
+      Alert.alert('Error', 'Hubo un problema al crear la tarea');
     }
   };
 
@@ -235,10 +226,7 @@ export default function HomeScreen() {
   return (
     <LinearGradient colors={['#3b6cff', '#7a5cff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
       <SafeAreaView style={[styles.safe, { paddingTop: insets.top }]}>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}
-        >
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}>
           {/* HEADER */}
           <View style={styles.header}>
             <View style={styles.headerRow}>
@@ -281,12 +269,7 @@ export default function HomeScreen() {
                       },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.bubbleNumber,
-                        { color: isActive ? '#3b6cff' : '#ffffff' },
-                      ]}
-                    >
+                    <Text style={[styles.bubbleNumber, { color: isActive ? '#3b6cff' : '#ffffff' }]}>
                       {item.count}
                     </Text>
                     <Text
@@ -471,7 +454,7 @@ export default function HomeScreen() {
                       style={[styles.taskListItem, { borderLeftColor: getPriorityColor(selectedPriority) }]}
                     >
                       <Text style={styles.taskListTitle}>{task.title}</Text>
-                      <Text style={styles.taskListDate}>{task.dueDate || 'Sin fecha'}</Text>
+                      <Text style={styles.taskListDate}>{task.dueDate ?? 'Sin fecha'}</Text>
                     </TouchableOpacity>
                   ))
                 )}
@@ -485,7 +468,7 @@ export default function HomeScreen() {
                   {/* Título y fecha */}
                   <View style={styles.taskDetailHeader}>
                     <Text style={styles.taskDetailTitle}>{selectedTask.title}</Text>
-                    <Text style={styles.taskDetailDate}>{selectedTask.dueDate || 'Sin fecha'}</Text>
+                    <Text style={styles.taskDetailDate}>{selectedTask.dueDate ?? 'Sin fecha'}</Text>
                   </View>
 
                   {/* Estado */}
@@ -586,7 +569,7 @@ export default function HomeScreen() {
                   </View>
 
                   {/* Fecha */}
-                  <View style={styles.formGroup}>
+                  <View className="formGroup">
                     <Text style={styles.formLabel}>Fecha de vencimiento</Text>
                     <TextInput
                       style={styles.formInput}
@@ -602,11 +585,11 @@ export default function HomeScreen() {
                   <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={handleSaveNewTask}
-                    disabled={!newTaskTitle.trim()}
-                    style={[styles.saveButton, !newTaskTitle.trim() && styles.saveButtonDisabled]}
+                    disabled={!newTaskTitle.trim() || !dbReady}
+                    style={[styles.saveButton, (!newTaskTitle.trim() || !dbReady) && styles.saveButtonDisabled]}
                   >
                     <LinearGradient
-                      colors={newTaskTitle.trim() ? ['#4f7dff', '#a55cff'] : ['#cbd5e1', '#cbd5e1']}
+                      colors={newTaskTitle.trim() && dbReady ? ['#4f7dff', '#a55cff'] : ['#cbd5e1', '#cbd5e1']}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={styles.saveButtonGradient}
@@ -743,7 +726,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 14,
   },
-
 
   bubblesRow: {
     flexDirection: 'row',

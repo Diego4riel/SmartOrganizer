@@ -23,8 +23,8 @@ export default function RootLayout() {
     (async () => {
       try {
         console.log('[RootLayout] Inicializando base de datos...');
-        await ensureDatabaseLoaded();
-        await initDatabase();
+        await ensureDatabaseLoaded(); // abrir DB (singleton)
+        await initDatabase();         // crear/verificar tablas
         console.log('[RootLayout] ✅ BD lista');
       } catch (e) {
         console.error('[RootLayout] ❌ Error init BD:', e);
