@@ -1,13 +1,27 @@
 // Este archivo se llama calendar.tsx y define la pantalla del calendario en una aplicación de gestión de tareas.
 
-import { getTasksByDate } from '@/constants/taskData';
 import { useDateContext } from '@/contexts/DateContext';
+import {
+  convertirTareaDBaTask,
+  ensureDatabaseLoaded,
+  obtenerTareasPorFecha
+} from '@/src/database/database';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+type Task = {
+  id: string;
+  title: string;
+  description?: string;
+  priority: 'alta' | 'media' | 'baja';
+  dueDate?: string;
+  completed?: boolean;
+};
 
 export default function CalendarScreen() {
   const router = useRouter();
@@ -15,11 +29,61 @@ export default function CalendarScreen() {
   
   const [currentMonth, setCurrentMonth] = useState(calendarDate.getMonth());
   const [currentYear, setCurrentYear] = useState(calendarDate.getFullYear());
+  const [tasksForSelectedDate, setTasksForSelectedDate] = useState<Task[]>([]);
+  const [dbReady, setDbReady] = useState(false);
+  const didInit = useRef(false);
 
   const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 
                       'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   
   const daysOfWeek = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+  // Inicializar BD
+  useEffect(() => {
+    if (didInit.current) return;
+    didInit.current = true;
+
+    (async () => {
+      try {
+        await ensureDatabaseLoaded();
+        setDbReady(true);
+      } catch (error) {
+        console.error('❌ Error al cargar DB en calendar:', error);
+      }
+    })();
+  }, []);
+
+  // Cargar tareas del día seleccionado
+  const cargarTareas = useCallback(() => {
+    if (!dbReady) return;
+    
+    try {
+      const tareasDB = obtenerTareasPorFecha(
+        calendarDate.getDate(),
+        calendarDate.getMonth(),
+        calendarDate.getFullYear()
+      );
+      
+      const tareasConvertidas = tareasDB.map(convertirTareaDBaTask);
+      setTasksForSelectedDate(tareasConvertidas);
+      
+      console.log('📅 Tareas cargadas para fecha:', calendarDate.toDateString(), ':', tareasConvertidas.length);
+    } catch (error) {
+      console.error('Error al cargar tareas del calendario:', error);
+      setTasksForSelectedDate([]);
+    }
+  }, [calendarDate, dbReady]);
+
+  // Recargar cuando cambia la fecha o cuando vuelve el foco
+  useFocusEffect(
+    useCallback(() => {
+      if (dbReady) cargarTareas();
+    }, [dbReady, cargarTareas])
+  );
+
+  useEffect(() => {
+    if (dbReady) cargarTareas();
+  }, [calendarDate, dbReady, cargarTareas]);
 
   // Sincronizar mes actual cuando cambia la fecha seleccionada desde otra pantalla
   useEffect(() => {
@@ -79,13 +143,7 @@ export default function CalendarScreen() {
   const todayMonth = now.getMonth();
   const todayYear = now.getFullYear();
 
-  // Obtener tareas del día seleccionado
-  const tasksForSelectedDate = getTasksByDate(
-    calendarDate.getDate(),
-    calendarDate.getMonth(),
-    calendarDate.getFullYear()
-  );
-  
+  // Agrupar tareas por prioridad
   const tasksByPriority = {
     alta: tasksForSelectedDate.filter(t => t.priority === 'alta'),
     media: tasksForSelectedDate.filter(t => t.priority === 'media'),
@@ -99,11 +157,32 @@ export default function CalendarScreen() {
     return '#d94e46';
   };
 
+  // Función para obtener tareas de un día específico (para mostrar puntos en el calendario)
+  const getTasksForDay = (day: number, month: number, year: number): Task[] => {
+    if (!dbReady) return [];
+    
+    try {
+      const tareasDB = obtenerTareasPorFecha(day, month, year);
+      return tareasDB.map(convertirTareaDBaTask);
+    } catch (error) {
+      console.error('Error al obtener tareas del día:', error);
+      return [];
+    }
+  };
+
   // Manejar selección de día
   const handleDayPress = (day: number) => {
     const newDate = new Date(currentYear, currentMonth, day);
     setCalendarDate(newDate);
   };
+
+  if (!dbReady) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#3b6cff' }}>
+        <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600' }}>Cargando calendario...</Text>
+      </View>
+    );
+  }
 
   return (
     <LinearGradient
@@ -163,7 +242,7 @@ export default function CalendarScreen() {
                 item.isCurrentMonth;
               
               // Obtener tareas del día
-              const dayTasks = item.isCurrentMonth ? getTasksByDate(item.day, currentMonth, currentYear) : [];
+              const dayTasks = item.isCurrentMonth ? getTasksForDay(item.day, currentMonth, currentYear) : [];
               const hasAlta = dayTasks.some(t => t.priority === 'alta');
               const hasMedia = dayTasks.some(t => t.priority === 'media');
               const hasBaja = dayTasks.some(t => t.priority === 'baja');

@@ -203,6 +203,27 @@ export const obtenerTareasPorEstado = (terminada: boolean): TareaDB[] => {
   }
 };
 
+// 🆕 Obtener tareas por fecha específica
+export const obtenerTareasPorFecha = (
+  dia: number,
+  mes: number,
+  año: number
+): TareaDB[] => {
+  const database = getDbSync();
+  try {
+    // Construir fecha en formato YYYY-MM-DD
+    const fecha = `${año}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    
+    return database.getAllSync<TareaDB>(
+      'SELECT * FROM tareas WHERE fechavencimiento = ? ORDER BY prioridad DESC, id DESC',
+      [fecha]
+    );
+  } catch (error) {
+    console.error('Error al obtener tareas por fecha:', error);
+    return [];
+  }
+};
+
 // Actualizar tarea
 export const actualizarTarea = (
   id: number,
