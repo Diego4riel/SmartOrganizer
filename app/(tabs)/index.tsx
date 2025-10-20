@@ -964,7 +964,7 @@ const styles = StyleSheet.create({
 
   pgWrapper: { marginTop: 18, paddingHorizontal: 16 },
   pgBar: {
-    height: 36,
+    height: 48,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     paddingHorizontal: 14,
@@ -977,7 +977,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
-  pgTitle: { fontWeight: '700', color: 'rgba(0,0,0,0.75)' },
+  pgTitle: { fontWeight: '700', color: 'rgba(0,0,0,0.75)', fontSize: 15 },
   pgCard: {
     backgroundColor: WHITE,
     borderBottomLeftRadius: 16,
