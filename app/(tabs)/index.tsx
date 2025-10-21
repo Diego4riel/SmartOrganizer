@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDateContext } from '../../contexts/DateContext';
@@ -20,7 +22,6 @@ import {
   actualizarTarea,
   cambiarEstadoTarea,
   contarTareasPorEstado,
-  convertirFechaADB,
   convertirTareaDBaTask,
   crearTarea,
   eliminarTarea,
@@ -68,7 +69,8 @@ export default function HomeScreen() {
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDescription, setNewTaskDescription] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<'alta' | 'media' | 'baja'>('media');
-  const [newTaskDate, setNewTaskDate] = useState('');
+  const [newTaskDate, setNewTaskDate] = useState<Date>(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   // Tasks
   const [allTasks, setAllTasks] = useState<Task[]>([]);
@@ -243,7 +245,7 @@ export default function HomeScreen() {
     setNewTaskTitle('');
     setNewTaskDescription('');
     setNewTaskPriority('media');
-    setNewTaskDate('');
+    setNewTaskDate(new Date());
     setModalView('add');
     setModalVisible(true);
   };
@@ -253,7 +255,14 @@ export default function HomeScreen() {
     setNewTaskTitle(task.title);
     setNewTaskDescription(task.description ?? '');
     setNewTaskPriority(task.priority);
-    setNewTaskDate(task.dueDate ?? '');
+    
+    // Convertir dueDate string a Date object
+    if (task.dueDate) {
+      setNewTaskDate(new Date(task.dueDate));
+    } else {
+      setNewTaskDate(new Date());
+    }
+    
     setModalView('edit');
   };
 
@@ -294,15 +303,14 @@ export default function HomeScreen() {
     }
 
     try {
-      const fechaDB = newTaskDate && newTaskDate.trim().length > 0
-        ? convertirFechaADB(newTaskDate.trim())
-        : new Date().toISOString().slice(0, 10);
+      // Convertir Date a formato YYYY-MM-DD
+      const fechaDB = newTaskDate.toISOString().slice(0, 10);
 
       const created = crearTarea(
         newTaskTitle.trim(),
         newTaskDescription.trim() || '',
         newTaskPriority,
-        fechaDB ?? null
+        fechaDB
       );
 
       if (created) {
@@ -325,16 +333,15 @@ export default function HomeScreen() {
     // El botón ya está deshabilitado si no hay título
 
     try {
-      const fechaDB = newTaskDate && newTaskDate.trim().length > 0
-        ? convertirFechaADB(newTaskDate.trim())
-        : null;
+      // Convertir Date a formato YYYY-MM-DD
+      const fechaDB = newTaskDate.toISOString().slice(0, 10);
 
       const ok = actualizarTarea(
         Number(selectedTask.id),
         newTaskTitle.trim(),
         newTaskDescription.trim(),
         newTaskPriority,
-        fechaDB ?? null
+        fechaDB
       );
 
       if (ok) {
@@ -771,6 +778,8 @@ export default function HomeScreen() {
                   setPriority={setNewTaskPriority}
                   date={newTaskDate}
                   setDate={setNewTaskDate}
+                  showDatePicker={showDatePicker}
+                  setShowDatePicker={setShowDatePicker}
                   getPriorityColor={getPriorityColor}
                 />
 
@@ -804,6 +813,8 @@ export default function HomeScreen() {
                   setPriority={setNewTaskPriority}
                   date={newTaskDate}
                   setDate={setNewTaskDate}
+                  showDatePicker={showDatePicker}
+                  setShowDatePicker={setShowDatePicker}
                   getPriorityColor={getPriorityColor}
                 />
 
@@ -970,14 +981,28 @@ function FormFields({
   description, setDescription,
   priority, setPriority,
   date, setDate,
+  showDatePicker, setShowDatePicker,
   getPriorityColor,
 }: {
   title: string; setTitle: (v: string) => void;
   description: string; setDescription: (v: string) => void;
   priority: 'alta' | 'media' | 'baja'; setPriority: (v: 'alta' | 'media' | 'baja') => void;
-  date: string; setDate: (v: string) => void;
+  date: Date; setDate: (v: Date) => void;
+  showDatePicker: boolean; setShowDatePicker: (v: boolean) => void;
   getPriorityColor: (p: 'alta' | 'media' | 'baja') => string;
 }) {
+  const formatearFecha = (fecha: Date) => {
+    const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    return `${fecha.getDate()} de ${meses[fecha.getMonth()]} ${fecha.getFullYear()}`;
+  };
+
+  const onDateChange = (event: any, selectedDate?: Date) => {
+    setShowDatePicker(Platform.OS === 'ios'); // En iOS mantener abierto, en Android cerrar
+    if (selectedDate) {
+      setDate(selectedDate);
+    }
+  };
+
   return (
     <View style={styles.formContainer}>
       <View style={styles.formGroup}>
@@ -1033,14 +1058,26 @@ function FormFields({
 
       <View style={styles.formGroup}>
         <Text style={styles.formLabel}>Fecha de vencimiento</Text>
-        <TextInput
-          style={styles.formInput}
-          placeholder="Ej: 20 Sep"
-          placeholderTextColor="#94a3b8"
-          value={date}
-          onChangeText={setDate}
-        />
-        <Text style={styles.formHint}>Formato: DD Mes (ej: 15 Oct)</Text>
+        <TouchableOpacity
+          style={styles.datePickerButton}
+          onPress={() => setShowDatePicker(true)}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="calendar-outline" size={20} color="#64748b" />
+          <Text style={styles.datePickerText}>{formatearFecha(date)}</Text>
+          <Ionicons name="chevron-down" size={20} color="#64748b" />
+        </TouchableOpacity>
+
+        {showDatePicker && (
+          <DateTimePicker
+            value={date}
+            mode="date"
+            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+            onChange={onDateChange}
+            locale="es-ES"
+            minimumDate={new Date()}
+          />
+        )}
       </View>
     </View>
   );
@@ -1205,6 +1242,25 @@ const styles = StyleSheet.create({
   formInput: { backgroundColor: '#f8fafc', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: '#1e293b', borderWidth: 1.5, borderColor: '#e2e8f0' },
   formTextArea: { height: 100, paddingTop: 14 },
   formHint: { fontSize: 12, color: '#94a3b8', marginTop: 6, fontStyle: 'italic' },
+  
+  datePickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    gap: 10,
+  },
+  datePickerText: {
+    flex: 1,
+    fontSize: 15,
+    color: '#1e293b',
+    fontWeight: '500',
+  },
+  
   priorityButtonsRow: { flexDirection: 'row', gap: 10 },
   priorityButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, backgroundColor: '#f8fafc', gap: 8 },
   priorityButtonActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 },
