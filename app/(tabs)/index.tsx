@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -155,6 +155,20 @@ export default function HomeScreen() {
   );
 
   // =============================
+  // ✅ NUEVO: Calcular tareas del día seleccionado
+  // =============================
+  const { selectedDayPendingCount, selectedDayInProgressCount, selectedDayDoneCount } = useMemo(() => {
+    const selectedDateStr = selectedDate.toISOString().slice(0, 10);
+    const filteredTasks = allTasks.filter((t) => t.dueDate === selectedDateStr);
+    
+    return {
+      selectedDayPendingCount: filteredTasks.filter((t) => getTaskStatus(t) === 'pendiente').length,
+      selectedDayInProgressCount: filteredTasks.filter((t) => getTaskStatus(t) === 'en_curso').length,
+      selectedDayDoneCount: filteredTasks.filter((t) => getTaskStatus(t) === 'finalizado').length,
+    };
+  }, [allTasks, selectedDate]);
+
+  // =============================
   // Helpers UI/UX
   // =============================
   const getPriorityColor = (priority: 'alta' | 'media' | 'baja') => {
@@ -179,8 +193,21 @@ export default function HomeScreen() {
     return 'pendiente';
   }
 
+  // =============================
+  // ✅ MODIFICADO: Filtrar por fecha seleccionada
+  // =============================
   const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') => {
-    let filteredTasks = allTasks.filter((t) => t.priority === priority);
+    // Convertir selectedDate a formato YYYY-MM-DD para comparar
+    const selectedDateStr = selectedDate.toISOString().slice(0, 10);
+    
+    // Filtrar por prioridad Y por fecha seleccionada
+    let filteredTasks = allTasks.filter((t) => {
+      const matchesPriority = t.priority === priority;
+      const matchesDate = t.dueDate === selectedDateStr;
+      return matchesPriority && matchesDate;
+    });
+    
+    // Luego filtrar por sección (todo/progress/done)
     if (selectedSection === 'todo') {
       filteredTasks = filteredTasks.filter((t) => getTaskStatus(t) === 'pendiente');
     } else if (selectedSection === 'progress') {
@@ -188,6 +215,7 @@ export default function HomeScreen() {
     } else if (selectedSection === 'done') {
       filteredTasks = filteredTasks.filter((t) => getTaskStatus(t) === 'finalizado');
     }
+    
     return filteredTasks;
   };
 
@@ -410,15 +438,17 @@ export default function HomeScreen() {
             <Text style={styles.date}>{formattedDate}</Text>
 
             <Text style={styles.notice}>
-              {taskCounts.porHacer > 0 ? `¡Te quedan ${taskCounts.porHacer} tareas pendientes!` : '¡No tienes tareas pendientes!'}
+              {selectedDayPendingCount > 0 
+                ? `¡Te quedan ${selectedDayPendingCount} tareas pendientes para ${dayLabel.toLowerCase()}!` 
+                : `¡No tienes tareas pendientes para ${dayLabel.toLowerCase()}!`}
             </Text>
 
             {/* BURBUJAS */}
             <View style={styles.bubblesRow}>
               {[
-                { key: 'todo', label: 'Por hacer', count: taskCounts.porHacer },
-                { key: 'progress', label: 'En curso', count: taskCounts.enCurso },
-                { key: 'done', label: 'Finalizado', count: taskCounts.finalizadas },
+                { key: 'todo', label: 'Por hacer', count: selectedDayPendingCount },
+                { key: 'progress', label: 'En curso', count: selectedDayInProgressCount },
+                { key: 'done', label: 'Finalizado', count: selectedDayDoneCount },
               ].map((item) => {
                 const isActive = selectedSection === (item.key as typeof selectedSection);
                 return (
