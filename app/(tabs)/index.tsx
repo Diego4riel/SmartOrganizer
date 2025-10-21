@@ -54,6 +54,10 @@ export default function HomeScreen() {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [modalView, setModalView] = useState<'list' | 'detail' | 'add' | 'edit'>('list');
   const [fromList, setFromList] = useState(false);
+  const [successModalVisible, setSuccessModalVisible] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
 
   // DB state
   const [dbReady, setDbReady] = useState(false);
@@ -299,7 +303,8 @@ export default function HomeScreen() {
       );
 
       if (created) {
-        Alert.alert('Éxito', 'Tarea creada correctamente');
+        setSuccessMessage('¡Tarea creada correctamente!');
+        setSuccessModalVisible(true);
         cargarTareas();
         exportarBaseDeDatos();
         closeModal();
@@ -333,7 +338,8 @@ export default function HomeScreen() {
       );
 
       if (ok) {
-        Alert.alert('Éxito', 'Tarea actualizada');
+        setSuccessMessage('¡Tarea actualizada correctamente!');
+        setSuccessModalVisible(true);
         cargarTareas();
         exportarBaseDeDatos();
         closeModal();
@@ -347,24 +353,26 @@ export default function HomeScreen() {
   };
 
   const handleDeleteTask = (task: Task) => {
-    Alert.alert('Eliminar', '¿Deseas eliminar esta tarea?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => {
-          const ok = eliminarTarea(Number(task.id));
-          if (ok) {
-            Alert.alert('Eliminada', 'La tarea fue eliminada');
-            cargarTareas();
-            exportarBaseDeDatos();
-            closeModal();
-          } else {
-            Alert.alert('Error', 'No se pudo eliminar la tarea');
-          }
-        },
-      },
-    ]);
+    setTaskToDelete(task);
+    setDeleteModalVisible(true);
+  };
+
+  const confirmDeleteTask = () => {
+    if (!taskToDelete) return;
+    
+    const ok = eliminarTarea(Number(taskToDelete.id));
+    if (ok) {
+      setSuccessMessage('¡Tarea eliminada correctamente!');
+      setSuccessModalVisible(true);
+      cargarTareas();
+      exportarBaseDeDatos();
+      closeModal();
+      setDeleteModalVisible(false);
+      setTaskToDelete(null);
+    } else {
+      Alert.alert('Error', 'No se pudo eliminar la tarea');
+      setDeleteModalVisible(false);
+    }
   };
 
   const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'finalizado') => {
@@ -753,7 +761,7 @@ export default function HomeScreen() {
 
             {/* AGREGAR */}
             {modalView === 'add' && (
-              <ScrollView style={styles.modalContent}>
+              <ScrollView style={styles.modalContent} contentContainerStyle={{ paddingBottom: 30 }}>
                 <FormFields
                   title={newTaskTitle}
                   setTitle={setNewTaskTitle}
@@ -786,7 +794,7 @@ export default function HomeScreen() {
 
             {/* EDITAR */}
             {modalView === 'edit' && (
-              <ScrollView style={styles.modalContent}>
+              <ScrollView style={styles.modalContent} contentContainerStyle={{ paddingBottom: 30 }}>
                 <FormFields
                   title={newTaskTitle}
                   setTitle={setNewTaskTitle}
@@ -813,6 +821,100 @@ export default function HomeScreen() {
             )}
           </View>
         </View>
+      </Modal>
+
+      {/* MODAL DE ÉXITO */}
+      <Modal
+        visible={successModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSuccessModalVisible(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setSuccessModalVisible(false)}
+        >
+          <Animatable.View 
+            animation="zoomIn" 
+            duration={300} 
+            style={styles.successModal}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={styles.successHeader}>
+              <Ionicons name="checkmark-circle" size={64} color="#10b981" />
+            </View>
+            <Text style={styles.successTitle}>{successMessage}</Text>
+            <Text style={styles.successDescription}>
+              Los cambios se han guardado exitosamente.
+            </Text>
+            <TouchableOpacity
+              style={styles.successButton}
+              onPress={() => setSuccessModalVisible(false)}
+            >
+              <LinearGradient
+                colors={['#10b981', '#059669']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.successButtonGradient}
+              >
+                <Text style={styles.successButtonText}>Entendido</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </Animatable.View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* MODAL DE CONFIRMAR ELIMINACIÓN */}
+      <Modal
+        visible={deleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeleteModalVisible(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setDeleteModalVisible(false)}
+        >
+          <Animatable.View 
+            animation="zoomIn" 
+            duration={300} 
+            style={styles.confirmModal}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={styles.confirmHeader}>
+              <Ionicons name="warning" size={64} color="#ef4444" />
+            </View>
+            <Text style={styles.confirmTitle}>¿Eliminar tarea?</Text>
+            <Text style={styles.confirmDescription}>
+              Esta acción no se puede deshacer.
+              {'\n\n'}
+              ¿Estás seguro de que deseas eliminar esta tarea?
+            </Text>
+            <View style={styles.confirmButtons}>
+              <TouchableOpacity
+                style={styles.confirmButtonCancel}
+                onPress={() => setDeleteModalVisible(false)}
+              >
+                <Text style={styles.confirmButtonCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.confirmButtonDelete}
+                onPress={confirmDeleteTask}
+              >
+                <LinearGradient
+                  colors={['#ef4444', '#dc2626']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.confirmButtonGradient}
+                >
+                  <Text style={styles.confirmButtonDeleteText}>Eliminar</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          </Animatable.View>
+        </TouchableOpacity>
       </Modal>
     </LinearGradient>
   );
@@ -871,7 +973,12 @@ function FormFields({
               key={p}
               activeOpacity={0.8}
               onPress={() => setPriority(p)}
-              style={[styles.priorityButton, priority === p && styles.priorityButtonActive, { borderColor: getPriorityColor(p) }]}
+              style={[
+                styles.priorityButton, 
+                priority === p && styles.priorityButtonActive, 
+                priority !== p && styles.priorityButtonInactive,
+                { borderColor: getPriorityColor(p) }
+              ]}
             >
               <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(p) }]} />
               <Text style={[styles.priorityButtonText, priority === p && styles.priorityButtonTextActive]}>
@@ -1058,7 +1165,8 @@ const styles = StyleSheet.create({
   formHint: { fontSize: 12, color: '#94a3b8', marginTop: 6, fontStyle: 'italic' },
   priorityButtonsRow: { flexDirection: 'row', gap: 10 },
   priorityButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, backgroundColor: '#f8fafc', gap: 8 },
-  priorityButtonActive: { backgroundColor: '#fff' },
+  priorityButtonActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 },
+  priorityButtonInactive: { opacity: 0.5, backgroundColor: '#f1f5f9' },
   priorityDot: { width: 12, height: 12, borderRadius: 6 },
   priorityButtonText: { fontSize: 13, fontWeight: '600', color: '#64748b' },
   priorityButtonTextActive: { color: '#1e293b', fontWeight: '700' },
@@ -1066,4 +1174,113 @@ const styles = StyleSheet.create({
   saveButtonDisabled: { opacity: 0.5 },
   saveButtonGradient: { paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
   saveButtonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+
+  // Modal de éxito
+  successModal: {
+    width: '85%',
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 28,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  successHeader: {
+    marginBottom: 20,
+  },
+  successTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#1e293b',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  successDescription: {
+    fontSize: 15,
+    color: '#64748b',
+    lineHeight: 22,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  successButton: {
+    width: '100%',
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  successButtonGradient: {
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  successButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
+  },
+
+  // Modal de confirmación (eliminar)
+  confirmModal: {
+    width: '88%',
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  confirmHeader: {
+    marginBottom: 16,
+  },
+  confirmTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#1e293b',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  confirmDescription: {
+    fontSize: 15,
+    color: '#64748b',
+    lineHeight: 22,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  confirmButtons: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  confirmButtonCancel: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+  },
+  confirmButtonCancelText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  confirmButtonDelete: {
+    flex: 1,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  confirmButtonGradient: {
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  confirmButtonDeleteText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
+  },
 });
