@@ -510,7 +510,7 @@ export default function HomeScreen() {
         </ScrollView>
 
         <TouchableOpacity activeOpacity={0.9} onPress={openAddTaskModal} style={[styles.fab, { bottom: insets.bottom + 100 }]}>
-          <LinearGradient colors={['#ff6b6b', '#ff8787']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fabGradient}>
+          <LinearGradient colors={['#ad16ffff', '#ff29e6ff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fabGradient}>
             <Ionicons name="add" size={32} color="#fff" />
           </LinearGradient>
         </TouchableOpacity>
