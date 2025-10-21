@@ -1,3 +1,6 @@
+// app/index.tsx
+// Home actualizado con selector de 3 estados en el modal de detalle
+
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,16 +20,18 @@ import {
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  actualizarTarea,
+  cambiarEstadoTarea,
   contarTareasPorEstado,
   convertirFechaADB,
   convertirTareaDBaTask,
   crearTarea,
-  ensureDatabaseLoaded, // 👈 solo aseguramos la DB aquí
+  eliminarTarea,
+  ensureDatabaseLoaded,
   exportarBaseDeDatos,
-  obtenerTodasLasTareas,
-} from '../../src/database/database'; // 👈 mantiene tu ruta correcta
+  obtenerTodasLasTareas
+} from '../../src/database/database';
 
-// Tipo para las tareas
 type Task = {
   id: string;
   title: string;
@@ -34,46 +39,45 @@ type Task = {
   priority: 'alta' | 'media' | 'baja';
   dueDate?: string | null;
   completed?: boolean;
+  status?: 'pendiente' | 'en_curso' | 'finalizado';
 };
 
 export default function HomeScreen() {
   const [selectedDay, setSelectedDay] = useState('Lu');
   const [selectedSection, setSelectedSection] = useState<'todo' | 'progress' | 'done'>('todo');
 
-  // Modal state
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedPriority, setSelectedPriority] = useState<'alta' | 'media' | 'baja' | null>(null);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  const [modalView, setModalView] = useState<'list' | 'detail' | 'add'>('list');
+  const [modalView, setModalView] = useState<'list' | 'detail' | 'add' | 'edit'>('list');
   const [fromList, setFromList] = useState(false);
 
-  // DB state
   const [dbReady, setDbReady] = useState(false);
   const didInit = useRef(false);
 
-  // Form state (add task)
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDescription, setNewTaskDescription] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<'alta' | 'media' | 'baja'>('media');
   const [newTaskDate, setNewTaskDate] = useState('');
 
-  // Tasks
   const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [taskCounts, setTaskCounts] = useState({ porHacer: 0, enCurso: 0, finalizadas: 0 });
+
+  const [statusAnimating, setStatusAnimating] = useState(false);
+  const statusScale = useRef(new Animated.Value(1)).current;
+  const statusOpacity = useRef(new Animated.Value(1)).current;
 
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  // =============================
-  // 🔹 Asegurar instancia de DB (init real se hace en _layout.tsx)
-  // =============================
   useEffect(() => {
     if (didInit.current) return;
     didInit.current = true;
 
     (async () => {
       try {
-        await ensureDatabaseLoaded(); // 👈 no llamamos initDatabase aquí
+        await ensureDatabaseLoaded();
+        await initIfNeeded();
         setDbReady(true);
       } catch (error) {
         console.error('❌ Error al asegurar DB:', error);
@@ -81,9 +85,13 @@ export default function HomeScreen() {
     })();
   }, []);
 
-  // =============================
-  // 🔹 Cargar tareas cuando la DB esté lista
-  // =============================
+  async function initIfNeeded() {
+    try {
+      const { initDatabase } = await import('../../src/database/database');
+      await initDatabase();
+    } catch { }
+  }
+
   const cargarTareas = useCallback(() => {
     try {
       const tareasDB = obtenerTodasLasTareas();
@@ -92,8 +100,6 @@ export default function HomeScreen() {
 
       const conteos = contarTareasPorEstado();
       setTaskCounts(conteos);
-
-      console.log('Tareas cargadas:', tareasConvertidas.length);
     } catch (error) {
       console.error('Error al cargar tareas:', error);
       Alert.alert('Error', 'No se pudieron cargar las tareas');
@@ -106,13 +112,10 @@ export default function HomeScreen() {
     }, [dbReady, cargarTareas])
   );
 
-  // =============================
-  // 🔹 Helpers UI/UX
-  // =============================
   const getPriorityColor = (priority: 'alta' | 'media' | 'baja') => {
     if (priority === 'alta') return '#d94e46';
-    if (priority === 'media') return '#e4d071';
-    if (priority === 'baja') return '#8fd194';
+    if (priority === 'media') return '#e9cb33ff';
+    if (priority === 'baja') return '#49ad51ff';
     return '#d94e46';
   };
 
@@ -123,12 +126,21 @@ export default function HomeScreen() {
     return 'Prioridad';
   };
 
-  const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') =>
-    allTasks.filter((t) => t.priority === priority);
+  const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') => {
+    let filteredTasks = allTasks.filter((t) => t.priority === priority);
+    
+    // Filtrar por estado según la sección seleccionada
+    if (selectedSection === 'todo') {
+      filteredTasks = filteredTasks.filter(t => getTaskStatus(t) === 'pendiente');
+    } else if (selectedSection === 'progress') {
+      filteredTasks = filteredTasks.filter(t => getTaskStatus(t) === 'en_curso');
+    } else if (selectedSection === 'done') {
+      filteredTasks = filteredTasks.filter(t => getTaskStatus(t) === 'finalizado');
+    }
+    
+    return filteredTasks;
+  };
 
-  // =============================
-  // 🔹 Modal controls
-  // =============================
   const openPriorityModal = (priority: 'alta' | 'media' | 'baja') => {
     setSelectedPriority(priority);
     setModalView('list');
@@ -141,8 +153,26 @@ export default function HomeScreen() {
     setFromList(true);
   };
 
+  const openAddTaskModal = () => {
+    setNewTaskTitle('');
+    setNewTaskDescription('');
+    setNewTaskPriority('media');
+    setNewTaskDate('');
+    setModalView('add');
+    setModalVisible(true);
+  };
+
+  const openEditTask = (task: Task) => {
+    setSelectedTask(task);
+    setNewTaskTitle(task.title);
+    setNewTaskDescription(task.description ?? '');
+    setNewTaskPriority(task.priority);
+    setNewTaskDate(task.dueDate ?? '');
+    setModalView('edit');
+  };
+
   const handleBackPress = () => {
-    if (modalView === 'add') {
+    if (modalView === 'add' || modalView === 'edit') {
       closeModal();
     } else if (fromList) {
       setSelectedTask(null);
@@ -162,15 +192,6 @@ export default function HomeScreen() {
     }, 300);
   };
 
-  const openAddTaskModal = () => {
-    setNewTaskTitle('');
-    setNewTaskDescription('');
-    setNewTaskPriority('media');
-    setNewTaskDate('');
-    setModalView('add');
-    setModalVisible(true);
-  };
-
   const handleSaveNewTask = () => {
     if (!newTaskTitle.trim()) {
       Alert.alert('Error', 'El título es obligatorio');
@@ -182,20 +203,19 @@ export default function HomeScreen() {
     }
 
     try {
-      // convertirFechaADB debe devolver string | null (nunca undefined)
       const fechaDB =
         newTaskDate && newTaskDate.trim().length > 0
-          ? convertirFechaADB(newTaskDate.trim()) // string | null
+          ? convertirFechaADB(newTaskDate.trim())
           : new Date().toISOString().slice(0, 10);
 
-      const nuevaTarea = crearTarea(
+      const ok = crearTarea(
         newTaskTitle.trim(),
         newTaskDescription.trim() || '',
         newTaskPriority,
-        fechaDB ?? null // 👈 nunca pases undefined al driver nativo
+        fechaDB ?? null
       );
 
-      if (nuevaTarea) {
+      if (ok) {
         Alert.alert('Éxito', 'Tarea creada correctamente');
         cargarTareas();
         exportarBaseDeDatos();
@@ -209,25 +229,142 @@ export default function HomeScreen() {
     }
   };
 
-  // =============================
-  // 🔹 Loading
-  // =============================
+  const handleUpdateTask = () => {
+    if (!selectedTask) return;
+    if (!newTaskTitle.trim()) {
+      Alert.alert('Error', 'El título es obligatorio');
+      return;
+    }
+
+    try {
+      const fechaDB =
+        newTaskDate && newTaskDate.trim().length > 0
+          ? convertirFechaADB(newTaskDate.trim())
+          : null;
+
+      const ok = actualizarTarea(
+        Number(selectedTask.id),
+        newTaskTitle.trim(),
+        newTaskDescription.trim(),
+        newTaskPriority,
+        fechaDB ?? null
+      );
+
+      if (ok) {
+        Alert.alert('Éxito', 'Tarea actualizada');
+        cargarTareas();
+        exportarBaseDeDatos();
+        closeModal();
+      } else {
+        Alert.alert('Error', 'No se pudo actualizar la tarea');
+      }
+    } catch (e) {
+      console.error('update error', e);
+      Alert.alert('Error', 'Hubo un problema al actualizar');
+    }
+  };
+
+  const handleDeleteTask = (task: Task) => {
+    Alert.alert('Eliminar', '¿Deseas eliminar esta tarea?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: () => {
+          const ok = eliminarTarea(Number(task.id));
+          if (ok) {
+            Alert.alert('Eliminada', 'La tarea fue eliminada');
+            cargarTareas();
+            exportarBaseDeDatos();
+            closeModal();
+          } else {
+            Alert.alert('Error', 'No se pudo eliminar la tarea');
+          }
+        },
+      },
+    ]);
+  };
+
+  const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'finalizado') => {
+    const ok = cambiarEstadoTarea(Number(task.id), nuevoEstado);
+    
+    if (!ok) {
+      Alert.alert('Error', 'No se pudo cambiar el estado');
+      return;
+    }
+
+    setStatusAnimating(true);
+    
+    Animated.parallel([
+      Animated.timing(statusOpacity, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      Animated.timing(statusScale, {
+        toValue: 0.85,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      const completada = nuevoEstado === 'finalizado';
+      setSelectedTask({ ...task, completed: completada, status: nuevoEstado });
+      setAllTasks(prev => 
+        prev.map(t => t.id === task.id ? { ...t, completed: completada, status: nuevoEstado } : t)
+      );
+
+      setTimeout(() => {
+        Animated.parallel([
+          Animated.timing(statusOpacity, {
+            toValue: 1,
+            duration: 150,
+            useNativeDriver: true,
+          }),
+          Animated.spring(statusScale, {
+            toValue: 1,
+            friction: 4,
+            tension: 50,
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          setStatusAnimating(false);
+          cargarTareas();
+          exportarBaseDeDatos();
+        });
+      }, 10);
+    });
+  };
+
+  const getTaskStatus = (task: Task): 'pendiente' | 'en_curso' | 'finalizado' => {
+    if (task.status) return task.status;
+    if (task.completed) return 'finalizado';
+    const hoy = new Date().toISOString().slice(0, 10);
+    if (task.dueDate === hoy) return 'en_curso';
+    return 'pendiente';
+  };
+
   if (!dbReady) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#3b6cff' }}>
-        <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600' }}>Cargando base de datos...</Text>
+      <View style={{
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#3b6cff'
+      }}>
+        <Text style={{
+          color: '#fff',
+          fontSize: 18,
+          fontWeight: '600'
+        }}>Cargando base de datos...
+        </Text>
       </View>
     );
   }
 
-  // =============================
-  // 🔹 UI
-  // =============================
   return (
     <LinearGradient colors={['#3b6cff', '#7a5cff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
       <SafeAreaView style={[styles.safe, { paddingTop: insets.top }]}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 90 }}>
-          {/* HEADER */}
           <View style={styles.header}>
             <View style={styles.headerRow}>
               <TouchableOpacity onPress={() => router.push('/stats')}>
@@ -239,7 +376,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.date}>17 de septiembre</Text>
+            <Text style={styles.date}>{new Date().toLocaleDateString('es-CL', { day: '2-digit', month: 'long' })}</Text>
 
             <Text style={styles.notice}>
               {taskCounts.porHacer > 0
@@ -247,7 +384,6 @@ export default function HomeScreen() {
                 : '¡No tienes tareas pendientes!'}
             </Text>
 
-            {/* BURBUJAS */}
             <View style={styles.bubblesRow}>
               {[
                 { key: 'todo', label: 'Por hacer', count: taskCounts.porHacer },
@@ -269,9 +405,7 @@ export default function HomeScreen() {
                       },
                     ]}
                   >
-                    <Text style={[styles.bubbleNumber, { color: isActive ? '#3b6cff' : '#ffffff' }]}>
-                      {item.count}
-                    </Text>
+                    <Text style={[styles.bubbleNumber, { color: isActive ? '#3b6cff' : '#ffffff' }]}>{item.count}</Text>
                     <Text
                       style={[
                         styles.bubbleLabel,
@@ -288,7 +422,6 @@ export default function HomeScreen() {
               })}
             </View>
 
-            {/* PESTAÑAS */}
             <View style={styles.tabsContainer}>
               {[
                 { key: 'todo', label: 'Por hacer' },
@@ -319,7 +452,6 @@ export default function HomeScreen() {
               })}
             </View>
 
-            {/* DÍAS */}
             <View style={styles.daysRow}>
               {['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa', 'Do'].map((d) => {
                 const active = d === selectedDay;
@@ -337,7 +469,6 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* PRIORIDADES (se muestran primeras 3 por grupo) */}
           <Animatable.View key={selectedDay} animation="fadeIn" duration={250}>
             <PriorityGroup
               priority="alta"
@@ -345,8 +476,7 @@ export default function HomeScreen() {
               tasks={getTasksByPriority('alta').slice(0, 3)}
               onBarPress={() => openPriorityModal('alta')}
               onTaskPress={(task) => {
-                setSelectedTask(task);
-                setModalView('detail');
+                openTaskDetail(task);
                 setFromList(false);
                 setModalVisible(true);
               }}
@@ -358,8 +488,7 @@ export default function HomeScreen() {
               tasks={getTasksByPriority('media').slice(0, 3)}
               onBarPress={() => openPriorityModal('media')}
               onTaskPress={(task) => {
-                setSelectedTask(task);
-                setModalView('detail');
+                openTaskDetail(task);
                 setFromList(false);
                 setModalVisible(true);
               }}
@@ -372,8 +501,7 @@ export default function HomeScreen() {
               collapsed
               onBarPress={() => openPriorityModal('baja')}
               onTaskPress={(task) => {
-                setSelectedTask(task);
-                setModalView('detail');
+                openTaskDetail(task);
                 setFromList(false);
                 setModalVisible(true);
               }}
@@ -381,28 +509,16 @@ export default function HomeScreen() {
           </Animatable.View>
         </ScrollView>
 
-        {/* FAB: agregar nueva tarea */}
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={openAddTaskModal}
-          style={[styles.fab, { bottom: insets.bottom + 100 }]}
-        >
-          <LinearGradient
-            colors={['#ff6b6b', '#ff8787']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.fabGradient}
-          >
+        <TouchableOpacity activeOpacity={0.9} onPress={openAddTaskModal} style={[styles.fab, { bottom: insets.bottom + 100 }]}>
+          <LinearGradient colors={['#ff6b6b', '#ff8787']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fabGradient}>
             <Ionicons name="add" size={32} color="#fff" />
           </LinearGradient>
         </TouchableOpacity>
       </SafeAreaView>
 
-      {/* MODAL: lista/detalle/agregar */}
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={closeModal}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            {/* HEADER modal */}
             <View
               style={[
                 styles.modalHeader,
@@ -410,13 +526,17 @@ export default function HomeScreen() {
                   backgroundColor:
                     modalView === 'add'
                       ? '#ff6b6b'
-                      : selectedPriority
-                      ? getPriorityColor(selectedPriority)
-                      : '#d94e46',
+                      : modalView === 'edit'
+                        ? '#10b981'
+                        : modalView === 'detail' && selectedTask
+                          ? getPriorityColor(selectedTask.priority)
+                          : selectedPriority
+                            ? getPriorityColor(selectedPriority)
+                            : '#d94e46',
                 },
               ]}
             >
-              {(modalView === 'detail' || modalView === 'add') && (
+              {(modalView === 'detail' || modalView === 'add' || modalView === 'edit') && (
                 <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
                   <Ionicons name="arrow-back" size={24} color="#fff" />
                 </TouchableOpacity>
@@ -427,15 +547,16 @@ export default function HomeScreen() {
                     ? getPriorityTitle(selectedPriority)
                     : ''
                   : modalView === 'add'
-                  ? 'Nueva tarea'
-                  : 'Detalle de tarea'}
+                    ? 'Nueva tarea'
+                    : modalView === 'edit'
+                      ? 'Editar tarea'
+                      : 'Detalle de tarea'}
               </Text>
               <TouchableOpacity onPress={closeModal}>
                 <Ionicons name="close" size={24} color="#fff" />
               </TouchableOpacity>
             </View>
 
-            {/* LISTA por prioridad */}
             {modalView === 'list' && selectedPriority && (
               <ScrollView style={styles.modalContent}>
                 <Text style={styles.modalDescription}>Selecciona una tarea para ver más detalles</Text>
@@ -461,143 +582,212 @@ export default function HomeScreen() {
               </ScrollView>
             )}
 
-            {/* DETALLE de tarea */}
             {modalView === 'detail' && selectedTask && (
               <ScrollView style={styles.modalContent}>
                 <View style={styles.taskDetailContainer}>
-                  {/* Título y fecha */}
                   <View style={styles.taskDetailHeader}>
                     <Text style={styles.taskDetailTitle}>{selectedTask.title}</Text>
                     <Text style={styles.taskDetailDate}>{selectedTask.dueDate ?? 'Sin fecha'}</Text>
                   </View>
 
-                  {/* Estado */}
-                  <View style={styles.taskDetailStatus}>
-                    <View
-                      style={[
-                        styles.statusCircle,
-                        selectedTask.completed && styles.statusCircleCompleted,
-                      ]}
+                  <View style={{ marginBottom: 20 }}>
+                    <Text style={styles.statusSelectorLabel}>Estado de la tarea</Text>
+                    <Animated.View
+                      style={{
+                        opacity: statusOpacity,
+                        transform: [{ scale: statusScale }],
+                      }}
                     >
-                      {selectedTask.completed && <Ionicons name="checkmark" size={16} color="#fff" />}
-                    </View>
-                    <Text style={styles.statusText}>
-                      {selectedTask.completed ? 'Completada' : 'Pendiente'}
-                    </Text>
+                      <View style={styles.statusSelector}>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => cambiarEstado(selectedTask, 'pendiente')}
+                          disabled={statusAnimating || getTaskStatus(selectedTask) === 'pendiente'}
+                          style={{ flex: 1 }}
+                        >
+                          <LinearGradient
+                            colors={getTaskStatus(selectedTask) === 'pendiente' ? ['#f59e0b', '#d97706'] : ['#e5e7eb', '#d1d5db']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={[
+                              styles.statusOption,
+                              getTaskStatus(selectedTask) === 'pendiente' && styles.statusOptionActive
+                            ]}
+                          >
+                            <Ionicons 
+                              name="time-outline" 
+                              size={20} 
+                              color={getTaskStatus(selectedTask) === 'pendiente' ? '#fff' : '#6b7280'} 
+                            />
+                            <Text style={[
+                              styles.statusOptionText,
+                              getTaskStatus(selectedTask) === 'pendiente' && styles.statusOptionTextActive
+                            ]}>
+                              Pendiente
+                            </Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => cambiarEstado(selectedTask, 'en_curso')}
+                          disabled={statusAnimating || getTaskStatus(selectedTask) === 'en_curso'}
+                          style={{ flex: 1 }}
+                        >
+                          <LinearGradient
+                            colors={getTaskStatus(selectedTask) === 'en_curso' ? ['#3b82f6', '#2563eb'] : ['#e5e7eb', '#d1d5db']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={[
+                              styles.statusOption,
+                              getTaskStatus(selectedTask) === 'en_curso' && styles.statusOptionActive
+                            ]}
+                          >
+                            <Ionicons 
+                              name="play-circle-outline" 
+                              size={20} 
+                              color={getTaskStatus(selectedTask) === 'en_curso' ? '#fff' : '#6b7280'} 
+                            />
+                            <Text style={[
+                              styles.statusOptionText,
+                              getTaskStatus(selectedTask) === 'en_curso' && styles.statusOptionTextActive
+                            ]}>
+                              En curso
+                            </Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => cambiarEstado(selectedTask, 'finalizado')}
+                          disabled={statusAnimating || getTaskStatus(selectedTask) === 'finalizado'}
+                          style={{ flex: 1 }}
+                        >
+                          <LinearGradient
+                            colors={getTaskStatus(selectedTask) === 'finalizado' ? ['#10b981', '#059669'] : ['#e5e7eb', '#d1d5db']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={[
+                              styles.statusOption,
+                              getTaskStatus(selectedTask) === 'finalizado' && styles.statusOptionActive
+                            ]}
+                          >
+                            <Ionicons 
+                              name="checkmark-circle" 
+                              size={20} 
+                              color={getTaskStatus(selectedTask) === 'finalizado' ? '#fff' : '#6b7280'} 
+                            />
+                            <Text style={[
+                              styles.statusOptionText,
+                              getTaskStatus(selectedTask) === 'finalizado' && styles.statusOptionTextActive
+                            ]}>
+                              Finalizado
+                            </Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+                      </View>
+                    </Animated.View>
                   </View>
 
-                  {/* Prioridad */}
                   <View style={styles.taskDetailPriority}>
-                    <View
-                      style={[styles.priorityBadge, { backgroundColor: getPriorityColor(selectedTask.priority) }]}
-                    >
+                    <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(selectedTask.priority) }]}>
                       <Text style={styles.priorityBadgeText}>{selectedTask.priority.toUpperCase()}</Text>
                     </View>
                   </View>
 
-                  {/* Descripción */}
                   {selectedTask.description && (
                     <View style={styles.taskDetailDescription}>
                       <Text style={styles.descriptionLabel}>Descripción:</Text>
                       <Text style={styles.descriptionText}>{selectedTask.description}</Text>
                     </View>
                   )}
+
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => openEditTask(selectedTask)}
+                      style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}
+                    >
+                      <LinearGradient colors={['#4f7dff', '#a55cff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingVertical: 14, alignItems: 'center' }}>
+                        <Text style={{ color: '#fff', fontWeight: '700' }}>Editar</Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => handleDeleteTask(selectedTask)}
+                      style={{ flex: 1, borderRadius: 12, backgroundColor: '#fee2e2' }}
+                    >
+                      <View style={{ paddingVertical: 14, alignItems: 'center' }}>
+                        <Text style={{ color: '#ef4444', fontWeight: '700' }}>Eliminar</Text>
+                      </View>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </ScrollView>
             )}
 
-            {/* AGREGAR nueva tarea */}
             {modalView === 'add' && (
               <ScrollView style={styles.modalContent}>
-                <View style={styles.formContainer}>
-                  {/* Título */}
-                  <View style={styles.formGroup}>
-                    <Text style={styles.formLabel}>Título *</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="Ej: Terminar el informe"
-                      placeholderTextColor="#94a3b8"
-                      value={newTaskTitle}
-                      onChangeText={setNewTaskTitle}
-                      maxLength={30}
-                    />
-                  </View>
+                <FormFields
+                  title={newTaskTitle}
+                  setTitle={setNewTaskTitle}
+                  description={newTaskDescription}
+                  setDescription={setNewTaskDescription}
+                  priority={newTaskPriority}
+                  setPriority={setNewTaskPriority}
+                  date={newTaskDate}
+                  setDate={setNewTaskDate}
+                  getPriorityColor={getPriorityColor}
+                />
 
-                  {/* Descripción */}
-                  <View style={styles.formGroup}>
-                    <Text style={styles.formLabel}>Descripción</Text>
-                    <TextInput
-                      style={[styles.formInput, styles.formTextArea]}
-                      placeholder="Describe la tarea..."
-                      placeholderTextColor="#94a3b8"
-                      value={newTaskDescription}
-                      onChangeText={setNewTaskDescription}
-                      multiline
-                      numberOfLines={4}
-                      textAlignVertical="top"
-                      maxLength={200}
-                    />
-                  </View>
-
-                  {/* Prioridad */}
-                  <View style={styles.formGroup}>
-                    <Text style={styles.formLabel}>Prioridad</Text>
-                    <View style={styles.priorityButtonsRow}>
-                      {(['alta', 'media', 'baja'] as const).map((priority) => (
-                        <TouchableOpacity
-                          key={priority}
-                          activeOpacity={0.8}
-                          onPress={() => setNewTaskPriority(priority)}
-                          style={[
-                            styles.priorityButton,
-                            newTaskPriority === priority && styles.priorityButtonActive,
-                            { borderColor: getPriorityColor(priority) },
-                          ]}
-                        >
-                          <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(priority) }]} />
-                          <Text
-                            style={[
-                              styles.priorityButtonText,
-                              newTaskPriority === priority && styles.priorityButtonTextActive,
-                            ]}
-                          >
-                            {priority.charAt(0).toUpperCase() + priority.slice(1)}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-
-                  {/* Fecha */}
-                  <View className="formGroup">
-                    <Text style={styles.formLabel}>Fecha de vencimiento</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="Ej: 20 Sep"
-                      placeholderTextColor="#94a3b8"
-                      value={newTaskDate}
-                      onChangeText={setNewTaskDate}
-                    />
-                    <Text style={styles.formHint}>Formato: DD Mes (ej: 15 Oct)</Text>
-                  </View>
-
-                  {/* Guardar */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={handleSaveNewTask}
-                    disabled={!newTaskTitle.trim() || !dbReady}
-                    style={[styles.saveButton, (!newTaskTitle.trim() || !dbReady) && styles.saveButtonDisabled]}
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleSaveNewTask}
+                  disabled={!newTaskTitle.trim() || !dbReady}
+                  style={[styles.saveButton, (!newTaskTitle.trim() || !dbReady) && styles.saveButtonDisabled]}
+                >
+                  <LinearGradient
+                    colors={newTaskTitle.trim() && dbReady ? ['#4f7dff', '#a55cff'] : ['#cbd5e1', '#cbd5e1']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.saveButtonGradient}
                   >
-                    <LinearGradient
-                      colors={newTaskTitle.trim() && dbReady ? ['#4f7dff', '#a55cff'] : ['#cbd5e1', '#cbd5e1']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.saveButtonGradient}
-                    >
-                      <Text style={styles.saveButtonText}>Guardar tarea</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </View>
+                    <Text style={styles.saveButtonText}>Guardar tarea</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </ScrollView>
+            )}
+
+            {modalView === 'edit' && (
+              <ScrollView style={styles.modalContent}>
+                <FormFields
+                  title={newTaskTitle}
+                  setTitle={setNewTaskTitle}
+                  description={newTaskDescription}
+                  setDescription={setNewTaskDescription}
+                  priority={newTaskPriority}
+                  setPriority={setNewTaskPriority}
+                  date={newTaskDate}
+                  setDate={setNewTaskDate}
+                  getPriorityColor={getPriorityColor}
+                />
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleUpdateTask}
+                  disabled={!newTaskTitle.trim()}
+                  style={[styles.saveButton, (!newTaskTitle.trim()) && styles.saveButtonDisabled]}
+                >
+                  <LinearGradient
+                    colors={newTaskTitle.trim() ? ['#10b981', '#059669'] : ['#cbd5e1', '#cbd5e1']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.saveButtonGradient}
+                  >
+                    <Text style={styles.saveButtonText}>Guardar cambios</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
               </ScrollView>
             )}
           </View>
@@ -607,7 +797,91 @@ export default function HomeScreen() {
   );
 }
 
-/** Componente PriorityGroup */
+function FormFields({
+  title, setTitle,
+  description, setDescription,
+  priority, setPriority,
+  date, setDate,
+  getPriorityColor,
+}: {
+  title: string; setTitle: (v: string) => void;
+  description: string; setDescription: (v: string) => void;
+  priority: 'alta' | 'media' | 'baja'; setPriority: (v: 'alta' | 'media' | 'baja') => void;
+  date: string; setDate: (v: string) => void;
+  getPriorityColor: (p: 'alta' | 'media' | 'baja') => string;
+}) {
+  return (
+    <View style={styles.formContainer}>
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Título *</Text>
+        <TextInput
+          style={styles.formInput}
+          placeholder="Ej: Terminar el informe"
+          placeholderTextColor="#94a3b8"
+          value={title}
+          onChangeText={setTitle}
+          maxLength={30}
+        />
+      </View>
+
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Descripción</Text>
+        <TextInput
+          style={[styles.formInput, styles.formTextArea]}
+          placeholder="Describe la tarea..."
+          placeholderTextColor="#94a3b8"
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          numberOfLines={4}
+          textAlignVertical="top"
+          maxLength={200}
+        />
+      </View>
+
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Prioridad</Text>
+        <View style={styles.priorityButtonsRow}>
+          {(['alta', 'media', 'baja'] as const).map((p) => (
+            <TouchableOpacity
+              key={p}
+              activeOpacity={0.8}
+              onPress={() => setPriority(p)}
+              style={[
+                styles.priorityButton,
+                priority === p && styles.priorityButtonActive,
+                { borderColor: getPriorityColor(p) },
+              ]}
+            >
+              <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(p) }]} />
+              <Text
+                style={[
+                  styles.priorityButtonText,
+                  priority === p && styles.priorityButtonTextActive,
+                ]}
+              >
+                {p.charAt(0).toUpperCase() + p.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Fecha de vencimiento</Text>
+        <TextInput
+          style={styles.formInput}
+          placeholder="Ej: 20 Sep"
+          placeholderTextColor="#94a3b8"
+          value={date}
+          onChangeText={setDate}
+        />
+        <Text style={styles.formHint}>Formato: DD Mes (ej: 15 Oct)</Text>
+      </View>
+    </View>
+  );
+}
+
 type PGProps = {
   priority: 'alta' | 'media' | 'baja';
   barColor: string;
@@ -683,12 +957,7 @@ const PriorityGroup: React.FC<PGProps> = ({
           ) : (
             <>
               {tasks.map((task) => (
-                <TouchableOpacity
-                  key={task.id}
-                  activeOpacity={0.8}
-                  onPress={() => onTaskPress(task)}
-                  style={styles.taskBox}
-                >
+                <TouchableOpacity key={task.id} activeOpacity={0.8} onPress={() => onTaskPress(task)} style={styles.taskBox}>
                   <Text style={styles.pgItem}>{task.title}</Text>
                   {task.dueDate && <Text style={styles.taskDateSmall}>{task.dueDate}</Text>}
                 </TouchableOpacity>
@@ -704,82 +973,110 @@ const PriorityGroup: React.FC<PGProps> = ({
   );
 };
 
-/* Estilos */
 const WHITE = '#ffffff';
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
 
-  header: { alignItems: 'center', paddingTop: 24, paddingBottom: 10 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', columnGap: 50 },
-  hoy: { color: WHITE, fontSize: 50, fontWeight: '800' },
-  date: { color: WHITE, marginTop: 4, fontSize: 15, opacity: 0.95 },
-  notice: { color: WHITE, marginTop: 6, fontSize: 14, opacity: 0.9 },
-
-  seeAllButton: {
+  header: {
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingTop: 24,
+    paddingBottom: 10
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    columnGap: 50
+  },
+  hoy: {
+    color: WHITE,
+    fontSize: 50,
+    fontWeight: '800'
+  },
+  date: {
+    color: WHITE,
     marginTop: 4,
+    fontSize: 15,
+    opacity: 0.95
   },
-  seeAllText: {
-    color: '#3b6cff',
-    fontWeight: '600',
+  notice: {
+    color: WHITE,
+    marginTop: 6,
     fontSize: 14,
+    opacity: 0.9
   },
 
-  bubblesRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '84%',
-    marginTop: 18,
+  seeAllButton: { 
+    alignItems: 'center', 
+    paddingVertical: 8, 
+    marginTop: 4 
   },
-  bubble: {
-    width: 96,
-    height: 64,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
+  seeAllText: { 
+    color: '#3b6cff', 
+    fontWeight: '600', 
+    fontSize: 14 
   },
-  bubbleNumber: { fontSize: 22, fontWeight: '800', lineHeight: 24 },
-  bubbleLabel: { fontSize: 12, marginTop: 4, opacity: 0.95 },
 
-  // Modal
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
+  bubblesRow: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    width: '84%', 
+    marginTop: 18 
   },
-  modalCard: {
-    width: '90%',
-    maxHeight: '80%',
-    backgroundColor: '#fff',
-    borderRadius: 20,
-    overflow: 'hidden',
+  bubble: { 
+    width: 96, 
+    height: 64, 
+    borderRadius: 16, 
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    borderWidth: 1.5 
   },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+  bubbleNumber: { 
+    fontSize: 22, 
+    fontWeight: '800', 
+    lineHeight: 24 
   },
-  backButton: { marginRight: 12 },
-  modalTitle: { color: '#fff', fontSize: 20, fontWeight: '800', flex: 1 },
+  bubbleLabel: { 
+    fontSize: 12, 
+    marginTop: 4, 
+    opacity: 0.95 
+  },
+
+  modalBackdrop: { 
+    flex: 1, 
+    backgroundColor: 'rgba(0,0,0,0.5)', 
+    justifyContent: 'center', 
+    alignItems: 'center' 
+  },
+  modalCard: { 
+    width: '90%', 
+    maxHeight: '80%', 
+    backgroundColor: '#fff', 
+    borderRadius: 20, 
+    overflow: 'hidden' 
+  },
+  modalHeader: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'center', 
+    paddingHorizontal: 20, 
+    paddingVertical: 16 
+  },
+  backButton: { 
+    marginRight: 12 
+  },
+  modalTitle: { 
+    color: '#fff', 
+    fontSize: 20, 
+    fontWeight: '800', 
+    flex: 1 
+  },
   modalContent: { padding: 20 },
-  modalDescription: {
-    color: '#64748b',
-    fontSize: 14,
-    textAlign: 'center',
-    marginBottom: 20,
-  },
+  modalDescription: { color: '#64748b', fontSize: 14, textAlign: 'center', marginBottom: 20 },
 
-  // Empty state
   emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
   emptyStateText: { color: '#94a3b8', fontSize: 15, marginTop: 12 },
 
-  // Lista de tareas
   taskListItem: {
     backgroundColor: '#f8fafc',
     padding: 16,
@@ -793,28 +1090,49 @@ const styles = StyleSheet.create({
   taskListTitle: { fontSize: 15, color: '#1e293b', fontWeight: '600', flex: 1, marginRight: 12 },
   taskListDate: { fontSize: 13, color: '#64748b', fontWeight: '500' },
 
-  // Detalle de tarea
   taskDetailContainer: { paddingVertical: 10 },
-  taskDetailHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 20,
-  },
+  taskDetailHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
   taskDetailTitle: { fontSize: 18, fontWeight: '700', color: '#1e293b', flex: 1, marginRight: 12 },
   taskDetailDate: { fontSize: 14, color: '#64748b', fontWeight: '600' },
-  taskDetailStatus: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, gap: 10 },
-  statusCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#cbd5e1',
+  
+  statusSelectorLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 10,
+  },
+  statusSelector: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: '#f8fafc',
+    padding: 6,
+    borderRadius: 14,
+  },
+  statusOption: {
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
-  statusCircleCompleted: { backgroundColor: '#10b981', borderColor: '#10b981' },
-  statusText: { fontSize: 14, color: '#475569', fontWeight: '500' },
+  statusOptionActive: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  statusOptionText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#6b7280',
+  },
+  statusOptionTextActive: {
+    color: '#fff',
+    fontWeight: '700',
+  },
+  
   taskDetailPriority: { marginBottom: 20 },
   priorityBadge: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
   priorityBadgeText: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
@@ -822,41 +1140,19 @@ const styles = StyleSheet.create({
   descriptionLabel: { fontSize: 13, fontWeight: '700', color: '#64748b', marginBottom: 8 },
   descriptionText: { fontSize: 14, color: '#334155', lineHeight: 20 },
 
-  // Tabs
-  tabsContainer: {
-    flexDirection: 'row',
-    marginTop: 18,
-    backgroundColor: WHITE,
-    borderRadius: 24,
-    padding: 4,
-    width: '88%',
-    alignSelf: 'center',
-  },
+  tabsContainer: { flexDirection: 'row', marginTop: 18, backgroundColor: WHITE, borderRadius: 24, padding: 4, width: '88%', alignSelf: 'center' },
   tabsItem: { flex: 1, height: 36, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   tabsSelected: { overflow: 'hidden' },
-  tabsFill: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  tabsFill: { ...StyleSheet.absoluteFillObject, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   tabsText: { color: '#9aa1ad', fontWeight: '600' },
   tabsTextActive: { color: WHITE, fontWeight: '700' },
 
-  // Días
-  daysRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '88%',
-    alignSelf: 'center',
-    marginTop: 12,
-  },
+  daysRow: { flexDirection: 'row', justifyContent: 'space-between', width: '88%', alignSelf: 'center', marginTop: 12 },
   dayPill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.25)' },
   dayPillActive: { backgroundColor: WHITE },
   dayText: { color: WHITE, fontWeight: '600' },
   dayTextActive: { color: '#3b6cff' },
 
-  // Priority Group
   pgWrapper: { marginTop: 18, paddingHorizontal: 16 },
   pgBar: {
     height: 36,
@@ -888,40 +1184,11 @@ const styles = StyleSheet.create({
   pgItem: { fontSize: 14, lineHeight: 20, color: '#2b2b2b', marginBottom: 4 },
   taskDateSmall: { fontSize: 12, color: '#64748b', marginTop: 2 },
   emptyPriorityText: { fontSize: 14, color: '#94a3b8', textAlign: 'center', paddingVertical: 12 },
-  taskBox: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
+  taskBox: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 },
 
-  // FAB
-  fab: {
-    position: 'absolute',
-    right: 20,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  fabGradient: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  fab: { position: 'absolute', right: 20, width: 64, height: 64, borderRadius: 32, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 8 },
+  fabGradient: { width: '100%', height: '100%', borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
 
-  // Formulario
   formContainer: { paddingVertical: 10 },
   formGroup: { marginBottom: 20 },
   formLabel: { fontSize: 14, fontWeight: '700', color: '#334155', marginBottom: 8 },
