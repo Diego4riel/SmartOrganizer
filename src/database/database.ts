@@ -1,70 +1,149 @@
-// src/database/database.ts
-// CRUD completo con inicialización perezosa (lazy) y sin errores de "DB no inicializada".
-// Compatible con expo-sqlite (API sync). Incluye shim para FileSystem.documentDirectory.
+// src/database/database.ts (MERGED)
+// Combina ambas implementaciones sin perder funcionalidades:
+// - Singleton seguro, lazy init y prevención de carreras (openingPromise)
+// - PRAGMA WAL y foreign_keys
+// - Copia inicial opcional desde assets si la DB no existe (seed)
+// - Esquema moderno `tasks` con columna `status` (pendiente | en_curso | finalizado)
+// - Migración automática desde el esquema antiguo `tareas` (español)
+// - CRUD completo (crear/leer/actualizar/eliminar, cambiar estado, setCompletada)
+// - Utilidades de fecha (parse robusto "15 Oct" / "15 octubre" → YYYY-MM-DD)
+// - Exportación física de la DB
+// - Consultas extra: por prioridad y por fecha, eliminar todas
 
+import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 
-// ==================================================
-// 🔒 Singleton + Lazy init (a prueba de carreras)
-// ==================================================
+// ===============================
+// 🔧 Config
+// ===============================
+const DB_NAME = 'smart_organizer.db';
 let db: SQLite.SQLiteDatabase | null = null;
-let created = false;
+let schemaReady = false; // asegura crear tablas/migraciones solo una vez por sesión
+let openingPromise: Promise<void> | null = null; // evita carreras en ensureDatabaseLoaded
 
-// Abre la DB si no está abierta y asegura el esquema.
-// Llamado en CADA operación (barato + seguro).
-function getDB(): SQLite.SQLiteDatabase {
-  // 1) Abrir (una sola vez)
+// ===============================
+// 🔑 Abrir DB (Sync) + PRAGMAs
+// ===============================
+function openDbSync(): SQLite.SQLiteDatabase {
   if (!db) {
-    // openDatabaseSync está disponible en SDK 50+. Si tu proyecto es <50 avísame y te paso la versión por callbacks.
-    db = SQLite.openDatabaseSync('smart_organizer.db');
-    db.execSync('PRAGMA journal_mode = WAL;');
-    db.execSync('PRAGMA foreign_keys = ON;');
+    db = SQLite.openDatabaseSync(DB_NAME);
+    try { db.execSync('PRAGMA journal_mode = WAL;'); } catch {}
+    try { db.execSync('PRAGMA foreign_keys = ON;'); } catch {}
   }
-
-  // 2) Crear tablas (idempotente, "IF NOT EXISTS")
-  if (!created) {
-    db.runSync(
-      `CREATE TABLE IF NOT EXISTS tasks (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        title TEXT NOT NULL,
-        description TEXT,
-        priority TEXT NOT NULL CHECK (priority IN ('alta','media','baja')),
-        due_date TEXT NULL,
-        completed INTEGER NOT NULL DEFAULT 0,
-        status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado'))
-      );`
-    );
-    
-    // Migración: agregar columna status si no existe
-    try {
-      db.runSync(`ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado'));`);
-    } catch (e) {
-      // Columna ya existe, ignorar
-    }
-    
-    created = true;
-  }
-
   return db!;
 }
 
-// ==================================================================
-// 🔁 API pública de init (por compatibilidad con tu RootLayout/index)
-// ==================================================================
+// ===============================
+// 🧱 Esquema + Migraciones (idempotente)
+// ===============================
+function ensureSchemaAndMigrations() {
+  const d = openDbSync();
+  if (schemaReady) return;
+
+  // Tabla moderna
+  d.runSync(`CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT,
+    priority TEXT NOT NULL CHECK (priority IN ('alta','media','baja')),
+    due_date TEXT NULL,
+    completed INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado'))
+  );`);
+
+  // Asegurar columna status (migraciones antiguas que no la tuvieran)
+  try {
+    // Si ya existe, lanzará error → ignoramos
+    d.runSync(`ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado'));`);
+  } catch {}
+
+  // Migración desde tabla antigua `tareas` (si existía)
+  try {
+    const hasTareas = d.getFirstSync<{ c: number }>(
+      `SELECT COUNT(*) as c FROM sqlite_master WHERE type='table' AND name='tareas';`
+    )?.c === 1;
+    const hasTasks = d.getFirstSync<{ c: number }>(
+      `SELECT COUNT(*) as c FROM sqlite_master WHERE type='table' AND name='tasks';`
+    )?.c === 1;
+
+    if (hasTareas && hasTasks) {
+      // Copiar filas si `tasks` está vacío
+      const tasksCount = d.getFirstSync<{ c: number }>(`SELECT COUNT(*) as c FROM tasks;`)?.c ?? 0;
+      if (tasksCount === 0) {
+        try {
+          d.runSync(`INSERT INTO tasks (title, description, priority, due_date, completed, status)
+            SELECT 
+              COALESCE(titulo, ''),
+              COALESCE(descripcion, ''),
+              CASE LOWER(prioridad)
+                WHEN 'alta' THEN 'alta' WHEN 'media' THEN 'media' ELSE 'baja' END,
+              fechavencimiento,
+              CASE WHEN terminada = 1 THEN 1 ELSE 0 END,
+              CASE WHEN terminada = 1 THEN 'finalizado' ELSE 'pendiente' END
+            FROM tareas;`);
+        } catch {}
+      }
+    }
+  } catch {}
+
+  schemaReady = true;
+}
+
+// ===============================
+// 🚀 Carga/seed perezoso y a prueba de carreras
+// ===============================
 export async function ensureDatabaseLoaded(): Promise<void> {
-  // Aunque es "async", inicializamos sincrónicamente para evitar carreras.
-  getDB();
+  if (db && schemaReady) return;
+  if (openingPromise) return openingPromise;
+
+  openingPromise = (async () => {
+    // Asegurar carpeta SQLite/
+    const baseDir: string = (FileSystem as any).documentDirectory ?? (FileSystem as any).cacheDirectory ?? '';
+    if (!baseDir) { openDbSync(); ensureSchemaAndMigrations(); return; }
+
+    const sqliteDir = `${baseDir}SQLite/`;
+    const dbPath = `${sqliteDir}${DB_NAME}`;
+
+    const dirInfo = await FileSystem.getInfoAsync(sqliteDir);
+    if (!dirInfo.exists) {
+      await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
+    }
+
+    // Copia inicial desde assets si el archivo no existe
+    const fileInfo = await FileSystem.getInfoAsync(dbPath);
+    if (!fileInfo.exists) {
+      try {
+        const asset = Asset.fromModule(require('../../assets/database/smart_organizer.db'));
+        await asset.downloadAsync();
+        if (asset.localUri) {
+          await FileSystem.copyAsync({ from: asset.localUri, to: dbPath });
+        }
+      } catch {
+        // Si no hay asset, seguimos con DB vacía
+      }
+    }
+
+    // Abrir y preparar esquema
+    openDbSync();
+    ensureSchemaAndMigrations();
+  })();
+
+  try {
+    await openingPromise;
+  } finally {
+    openingPromise = null;
+  }
 }
 
 export async function initDatabase(): Promise<void> {
-  // Idempotente: si ya existe la tabla, no hace nada.
-  getDB();
+  // Por compatibilidad con llamadas existentes; idempotente.
+  await ensureDatabaseLoaded();
 }
 
-// ==========================
-// 🧩 Tipos + utilidades
-// ==========================
+// ===============================
+// 🧩 Tipos
+// ===============================
 export type DBTaskRow = {
   id: number;
   title: string;
@@ -97,41 +176,62 @@ export function convertirTareaDBaTask(row: DBTaskRow): UITask {
   };
 }
 
-// "15 Oct" → "YYYY-10-15" (usa año actual)
+// ===============================
+// 📅 Fechas
+// ===============================
+// "15 Oct" / "15 octubre" / "15-oct" → "YYYY-10-15"
 export function convertirFechaADB(input: string): string | null {
   if (!input) return null;
-
   const meses: Record<string, string> = {
-    ene: '01', enero: '01',
-    feb: '02', febrero: '02',
-    mar: '03', marzo: '03',
-    abr: '04', abril: '04',
-    may: '05', mayo: '05',
-    jun: '06', junio: '06',
-    jul: '07', julio: '07',
-    ago: '08', agosto: '08',
-    sep: '09', septiembre: '09', set: '09',
-    oct: '10', octubre: '10',
-    nov: '11', noviembre: '11',
-    dic: '12', diciembre: '12',
-  };
+    // abreviaturas y completos, mayúsculas/minúsculas
+    'ene': '01', 'enero': '01', 'ene.': '01',
+    'feb': '02', 'febrero': '02', 'feb.': '02',
+    'mar': '03', 'marzo': '03', 'mar.': '03',
+    'abr': '04', 'abril': '04', 'abr.': '04',
+    'may': '05', 'mayo': '05', 'may.': '05',
+    'jun': '06', 'junio': '06', 'jun.': '06',
+    'jul': '07', 'julio': '07', 'jul.': '07',
+    'ago': '08', 'agosto': '08', 'ago.': '08',
+    'sep': '09', 'set': '09', 'sept': '09', 'septiembre': '09', 'sep.': '09', 'set.': '09',
+    'oct': '10', 'octubre': '10', 'oct.': '10',
+    'nov': '11', 'noviembre': '11', 'nov.': '11',
+    'dic': '12', 'diciembre': '12', 'dic.': '12'
+  } as const;
 
   const clean = input.trim().toLowerCase().replace(/\s+/g, ' ');
-  const match = clean.match(/^(\d{1,2})[ \-\/]([a-záéíóúñ\.]+)$/i);
+  const match = clean.match(/^(\d{1,2})[ \-\/](.+)$/i);
   if (!match) return null;
 
   const day = match[1].padStart(2, '0');
-  const raw = match[2].replace(/\./g, '');
-  const month = meses[raw as keyof typeof meses] ?? meses[raw.slice(0, 3) as keyof typeof meses];
+  const raw = match[2].replace(/\./g, '').trim();
+  const key = (raw.split(' ')[0] ?? '').toLowerCase();
+  const month = (meses as any)[key];
   if (!month) return null;
 
-  const year = new Date().getFullYear();
+  const yearToken = raw.split(' ')[1];
+  const year = yearToken ? Number(yearToken) : new Date().getFullYear();
+  if (!Number.isFinite(year)) return null;
+
   return `${year}-${month}-${day}`;
 }
 
-// ==========================
-// 🗄️ CRUD (siempre usan getDB)
-// ==========================
+export function formatearFechaCorta(yyyy_mm_dd: string): string {
+  if (!yyyy_mm_dd) return '';
+  const meses = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  const [y, m, d] = yyyy_mm_dd.split('-');
+  const mes = meses[Math.max(0, Math.min(11, parseInt(m) - 1))];
+  return `${parseInt(d)} ${mes}`;
+}
+
+// ===============================
+// 🗄️ CRUD (siempre getDB + esquema)
+// ===============================
+function getDB(): SQLite.SQLiteDatabase {
+  if (!db) openDbSync();
+  if (!schemaReady) ensureSchemaAndMigrations();
+  return db!;
+}
+
 export function crearTarea(
   title: string,
   description: string,
@@ -140,9 +240,9 @@ export function crearTarea(
 ): boolean {
   const d = getDB();
   d.runSync(
-    `INSERT INTO tasks (title, description, priority, due_date, completed)
-     VALUES (?, ?, ?, ?, 0);`,
-    [title, description, priority, dueDate]
+    `INSERT INTO tasks (title, description, priority, due_date, completed, status)
+     VALUES (?, ?, ?, ?, 0, 'pendiente');`,
+    [String(title ?? '').trim(), String(description ?? ''), priority, dueDate]
   );
   return true;
 }
@@ -165,10 +265,8 @@ export function actualizarTarea(
 ): boolean {
   const d = getDB();
   d.runSync(
-    `UPDATE tasks
-     SET title = ?, description = ?, priority = ?, due_date = ?
-     WHERE id = ?;`,
-    [title, description, priority, dueDate, id]
+    `UPDATE tasks SET title = ?, description = ?, priority = ?, due_date = ? WHERE id = ?;`,
+    [String(title ?? '').trim(), String(description ?? ''), priority, dueDate, id]
   );
   return true;
 }
@@ -179,55 +277,75 @@ export function eliminarTarea(id: number): boolean {
   return true;
 }
 
-export function setCompletada(id: number, completed: boolean): boolean {
+export function eliminarTodasLasTareas(): boolean {
   const d = getDB();
-  d.runSync(`UPDATE tasks SET completed = ? WHERE id = ?;`, [completed ? 1 : 0, id]);
+  d.runSync(`DELETE FROM tasks;`);
   return true;
 }
 
-export function cambiarEstadoTarea(id: number, status: 'pendiente' | 'en_curso' | 'finalizado'): boolean {
+export function setCompletada(id: number, completed: boolean): boolean {
+  const d = getDB();
+  const status = completed ? 'finalizado' : 'pendiente';
+  d.runSync(`UPDATE tasks SET completed = ?, status = ? WHERE id = ?;`, [completed ? 1 : 0, status, id]);
+  return true;
+}
+
+export function cambiarEstadoTarea(
+  id: number,
+  status: 'pendiente' | 'en_curso' | 'finalizado'
+): boolean {
   const d = getDB();
   const completed = status === 'finalizado' ? 1 : 0;
   d.runSync(`UPDATE tasks SET status = ?, completed = ? WHERE id = ?;`, [status, completed, id]);
   return true;
 }
 
+// Extras
+export function obtenerTareasPorPrioridad(priority: 'alta' | 'media' | 'baja'): DBTaskRow[] {
+  const d = getDB();
+  return d.getAllSync<DBTaskRow>(
+    `SELECT id, title, description, priority, due_date, completed, status
+     FROM tasks WHERE priority = ?
+     ORDER BY due_date IS NULL, due_date ASC, id DESC;`,
+    [priority]
+  );
+}
+
+export function obtenerTareasPorFecha(dia: number, mesCeroBased: number, año: number): DBTaskRow[] {
+  const d = getDB();
+  const fecha = `${año}-${String(mesCeroBased + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  return d.getAllSync<DBTaskRow>(
+    `SELECT id, title, description, priority, due_date, completed, status
+     FROM tasks WHERE due_date = ?
+     ORDER BY priority DESC, id DESC;`,
+    [fecha]
+  );
+}
+
 // ========================================
-// 🔢 Conteos para las burbujas de la Home
+// 🔢 Conteos para la Home
 // ========================================
 export function contarTareasPorEstado(): { porHacer: number; enCurso: number; finalizadas: number } {
   const d = getDB();
-
-  const totalFinalizadas = d.getFirstSync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM tasks WHERE status = 'finalizado';`
-  )!.c;
-
-  const totalEnCurso = d.getFirstSync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM tasks WHERE status = 'en_curso';`
-  )!.c;
-
-  const totalPorHacer = d.getFirstSync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM tasks WHERE status = 'pendiente';`
-  )!.c;
-
+  const totalFinalizadas = d.getFirstSync<{ c: number }>(`SELECT COUNT(*) as c FROM tasks WHERE status = 'finalizado';`)!.c;
+  const totalEnCurso = d.getFirstSync<{ c: number }>(`SELECT COUNT(*) as c FROM tasks WHERE status = 'en_curso';`)!.c;
+  const totalPorHacer = d.getFirstSync<{ c: number }>(`SELECT COUNT(*) as c FROM tasks WHERE status = 'pendiente';`)!.c;
   return { porHacer: totalPorHacer, enCurso: totalEnCurso, finalizadas: totalFinalizadas };
 }
 
 // =======================================================
-// 📤 Exportar DB (con shim para documentDirectory/cache)
+// 📤 Exportar DB (documentDirectory / cache)
 // =======================================================
 export async function exportarBaseDeDatos(): Promise<string> {
-  // Algunos tipos de TS no traen estas constantes. Cast suave para evitar errores.
-  const FS: any = FileSystem;
-
+  const FS: any = FileSystem as any; // para evitar quejas de tipos
   const baseDir: string = FS.documentDirectory ?? FS.cacheDirectory ?? '';
   if (!baseDir) return '';
 
   const sqliteDir = `${baseDir}SQLite/`;
-  const srcPath = `${sqliteDir}smart_organizer.db`;
+  const srcPath = `${sqliteDir}${DB_NAME}`;
 
   const exportDir = `${baseDir}exported_db/`;
-  const targetPath = `${exportDir}smart_organizer.db`;
+  const targetPath = `${exportDir}${DB_NAME}`;
 
   const dirInfo = await FS.getInfoAsync(exportDir);
   if (!dirInfo.exists) {

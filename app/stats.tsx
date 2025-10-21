@@ -1,10 +1,16 @@
 // Este archivo se llama stats.tsx y define el dashboard con estadísticas reales de tareas
 
-import { mockTasks } from '@/constants/taskData';
+import {
+  ensureDatabaseLoaded,
+  obtenerTodasLasTareas,
+  type TareaDB,
+} from '@/src/database/database';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,59 +18,134 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 export default function StatsScreen() {
   const router = useRouter();
   const [period, setPeriod] = useState<'week' | 'month'>('week');
+  const [allTasks, setAllTasks] = useState<TareaDB[]>([]);
+  const [dbReady, setDbReady] = useState(false);
+  const didInit = useRef(false);
 
-  // Calcular estadísticas
+  // Inicializar BD
+  useEffect(() => {
+    if (didInit.current) return;
+    didInit.current = true;
+
+    (async () => {
+      try {
+        await ensureDatabaseLoaded();
+        setDbReady(true);
+      } catch (error) {
+        console.error('❌ Error al cargar DB en stats:', error);
+      }
+    })();
+  }, []);
+
+  // Cargar tareas
+  const cargarTareas = useCallback(() => {
+    if (!dbReady) return;
+
+    try {
+      const tareas = obtenerTodasLasTareas();
+      setAllTasks(tareas);
+      console.log('📊 Tareas cargadas en stats:', tareas.length);
+    } catch (error) {
+      console.error('Error al cargar tareas en stats:', error);
+      setAllTasks([]);
+    }
+  }, [dbReady]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (dbReady) cargarTareas();
+    }, [dbReady, cargarTareas])
+  );
+
+// Calcular estadísticas basadas en tareas reales de la BD
   const stats = useMemo(() => {
     const now = new Date();
     const currentDay = now.getDate();
     const currentMonth = now.getMonth();
-    
+    const currentYear = now.getFullYear();
+
+    // ✅ Normalizar fecha actual a medianoche
+    const today = new Date(currentYear, currentMonth, currentDay);
+
     // Filtrar tareas según el período
-    const tasksInPeriod = mockTasks.filter(task => {
+    const tasksInPeriod = allTasks.filter((task) => {
+      if (!task.fechavencimiento) return false;
+
+      const [year, month, day] = task.fechavencimiento.split('-').map(Number);
+      // ✅ Crear fecha normalizada a medianoche
+      const taskDate = new Date(year, month - 1, day);
+
       if (period === 'week') {
-        // Últimos 7 días
-        const dayDiff = currentDay - task.dueDate;
-        return task.dueMonth === currentMonth && dayDiff >= 0 && dayDiff <= 7;
+        // ✅ Semana actual: desde el lunes hasta el domingo
+        const dayOfWeek = today.getDay();
+        const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek; // Si es domingo, retrocede 6 días
+        
+        const weekStart = new Date(today);
+        weekStart.setDate(today.getDate() + mondayOffset);
+        
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekStart.getDate() + 6);
+        
+        return taskDate >= weekStart && taskDate <= weekEnd;
       } else {
-        // Mes actual
-        return task.dueMonth === currentMonth;
+        // ✅ Mes actual completo
+        return taskDate.getMonth() === currentMonth && taskDate.getFullYear() === currentYear;
       }
     });
 
     // Total de tareas
     const total = tasksInPeriod.length;
-    const completed = tasksInPeriod.filter(t => t.completed).length;
+    const completed = tasksInPeriod.filter((t) => t.terminada === 1).length;
     const pending = total - completed;
     const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
 
     // Tareas por prioridad
-    const alta = tasksInPeriod.filter(t => t.priority === 'alta');
-    const media = tasksInPeriod.filter(t => t.priority === 'media');
-    const baja = tasksInPeriod.filter(t => t.priority === 'baja');
+    const alta = tasksInPeriod.filter((t) => t.prioridad === 'alta');
+    const media = tasksInPeriod.filter((t) => t.prioridad === 'media');
+    const baja = tasksInPeriod.filter((t) => t.prioridad === 'baja');
 
-    const altaCompleted = alta.filter(t => t.completed).length;
-    const mediaCompleted = media.filter(t => t.completed).length;
-    const bajaCompleted = baja.filter(t => t.completed).length;
+    const altaCompleted = alta.filter((t) => t.terminada === 1).length;
+    const mediaCompleted = media.filter((t) => t.terminada === 1).length;
+    const bajaCompleted = baja.filter((t) => t.terminada === 1).length;
 
-    // Tiempo promedio (simulado basado en urgencia)
+    // Tiempo promedio (simulado basado en fecha de inicio y vencimiento)
     const avgTime = tasksInPeriod.reduce((acc, task) => {
-      const daysUntilDue = Math.abs(currentDay - task.dueDate);
-      return acc + Math.min(daysUntilDue, 7);
+      if (!task.fechavencimiento || !task.fechainicio) return acc;
+      
+      const inicio = new Date(task.fechainicio);
+      const vencimiento = new Date(task.fechavencimiento);
+      const dias = Math.abs(Math.ceil((vencimiento.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24)));
+      
+      return acc + Math.min(dias, 7);
     }, 0) / (tasksInPeriod.length || 1);
 
     const roundedAvgTime = avgTime.toFixed(1);
 
-    // Simular comparación con período anterior (mejora aleatoria para demo)
+    // Simular comparación con período anterior
     const prevAvgTime = (parseFloat(roundedAvgTime) * 1.3).toFixed(1);
     const improvement = ((parseFloat(prevAvgTime) - parseFloat(roundedAvgTime)) / parseFloat(prevAvgTime) * 100).toFixed(0);
     const isImprovement = parseFloat(roundedAvgTime) < parseFloat(prevAvgTime);
 
-    // Tarea más rápida y más lenta (simulado)
-    const quickest = tasksInPeriod.find(t => t.effort === 'rapida' && t.completed);
-    const slowest = tasksInPeriod.find(t => t.effort === 'larga' && t.completed);
+    // Tarea más rápida y más lenta (basado en diferencia de fechas)
+    const completedWithDates = tasksInPeriod.filter(t => t.terminada === 1 && t.fechainicio && t.fechavencimiento);
+    
+    let quickestTime = 999;
+    let slowestTime = 0;
+    
+    completedWithDates.forEach(task => {
+      const inicio = new Date(task.fechainicio!);
+      const vencimiento = new Date(task.fechavencimiento!);
+      const dias = Math.ceil((vencimiento.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24));
+      
+      if (dias < quickestTime) quickestTime = dias;
+      if (dias > slowestTime) slowestTime = dias;
+    });
 
-    // Racha de productividad (simulado)
-    const streak = Math.min(tasksInPeriod.filter(t => t.completed).length, 7);
+    const quickest = completedWithDates.length > 0 ? quickestTime.toFixed(1) : '0.0';
+    const slowest = completedWithDates.length > 0 ? slowestTime.toFixed(1) : '0.0';
+
+    // Racha de productividad
+    const streak = Math.min(completed, 7);
 
     return {
       total,
@@ -80,11 +161,19 @@ export default function StatsScreen() {
       prevAvgTime,
       improvement,
       isImprovement,
-      quickest: quickest ? '0.5' : '1.2',
-      slowest: slowest ? '6.2' : '4.8',
+      quickest,
+      slowest,
       streak,
     };
-  }, [period]);
+  }, [allTasks, period]);
+
+  if (!dbReady) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#3b6cff' }}>
+        <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600' }}>Cargando estadísticas...</Text>
+      </View>
+    );
+  }
 
   return (
     <LinearGradient
@@ -93,6 +182,7 @@ export default function StatsScreen() {
       end={{ x: 1, y: 1 }}
       style={styles.container}
     >
+      <StatusBar style="light" />
       <SafeAreaView style={styles.safeArea}>
         <ScrollView 
           showsVerticalScrollIndicator={false}
@@ -209,7 +299,7 @@ export default function StatsScreen() {
             <Animatable.View animation="bounceIn" delay={300} style={styles.streakCard}>
               <Text style={styles.streakEmoji}>🔥</Text>
               <Text style={styles.streakTitle}>
-                ¡{stats.streak} {stats.streak === 1 ? 'Día' : 'Días'} de Productividad! 
+                ¡{stats.streak} {stats.streak === 1 ? 'Tarea completada' : 'Tareas completadas'}! 
                 {stats.streak >= 5 && ' ¡Increíble!'}
                 {stats.streak >= 3 && stats.streak < 5 && ' ¡Sigue así!'}
               </Text>
