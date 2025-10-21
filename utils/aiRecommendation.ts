@@ -1,6 +1,17 @@
 // Este archivo se llama aiRecommendation.ts y contiene funciones para generar recomendaciones inteligentes de tareas y descansos basadas en reglas deterministas.
 
-import { Task } from '@/constants/taskData';
+// Tipo local para las tareas (compatible con UITask de database.ts)
+export type Task = {
+  id: string;
+  title: string;
+  description?: string;
+  priority: 'alta' | 'media' | 'baja';
+  dueDate?: string | null;
+  completed?: boolean;
+  status?: 'pendiente' | 'en_curso' | 'finalizado';
+  estimatedTime?: number; // en minutos
+  effort?: 'rapida' | 'media' | 'larga';
+};
 
 export type RecommendationType = 'task' | 'break' | 'rest';
 
@@ -26,7 +37,7 @@ export function getSmartRecommendation(
 ): Recommendation {
   // Filtrar solo tareas pendientes
   const pendingTasks = tasks.filter(
-    (task) => task.status === 'todo' && !task.completed
+    (task) => (task.status === 'pendiente' || !task.status) && !task.completed
   );
 
   // Si forceTask es false, aplicar reglas de descanso normales
@@ -54,7 +65,10 @@ export function getSmartRecommendation(
     }
 
     // Calcular carga de trabajo total para hoy
-    const tasksToday = pendingTasks.filter((task) => task.dueDate === currentDay);
+    const today = new Date();
+    const todayStr = today.toISOString().slice(0, 10); // YYYY-MM-DD
+    
+    const tasksToday = pendingTasks.filter((task) => task.dueDate === todayStr);
     const totalMinutesToday = tasksToday.reduce(
       (sum, task) => sum + (task.estimatedTime || 30),
       0
@@ -79,7 +93,7 @@ export function getSmartRecommendation(
       const quickTasks = tasksToday.filter(
         (task) => task.effort === 'rapida' && (task.estimatedTime || 30) <= 20
       );
-      
+     
       if (quickTasks.length === 0) {
         return {
           type: 'break',
@@ -104,21 +118,21 @@ export function getSmartRecommendation(
   }
 
   // REGLA 5: Priorizar tareas según algoritmo de la tesis
-  // 1. Fecha de vencimiento (urgencia)
-  // 2. Esfuerzo estimado (tareas rápidas primero)
-  // 3. Prioridad del usuario
-  // 4. Antigüedad (ID más bajo = más antigua)
-
+  const today = new Date();
+  const todayStr = today.toISOString().slice(0, 10);
+  
   const sortedTasks = [...pendingTasks].sort((a, b) => {
     // 1. Priorizar tareas de HOY
-    const aIsToday = a.dueDate === currentDay ? 1 : 0;
-    const bIsToday = b.dueDate === currentDay ? 1 : 0;
+    const aIsToday = a.dueDate === todayStr ? 1 : 0;
+    const bIsToday = b.dueDate === todayStr ? 1 : 0;
     if (aIsToday !== bIsToday) return bIsToday - aIsToday;
 
     // 2. Luego por fecha de vencimiento más cercana
-    const daysDiffA = a.dueDate - currentDay;
-    const daysDiffB = b.dueDate - currentDay;
-    if (daysDiffA !== daysDiffB) return daysDiffA - daysDiffB;
+    if (a.dueDate && b.dueDate) {
+      const dateA = new Date(a.dueDate).getTime();
+      const dateB = new Date(b.dueDate).getTime();
+      if (dateA !== dateB) return dateA - dateB;
+    }
 
     // 3. Priorizar tareas rápidas en horas pico
     if (currentHour >= 9 && currentHour <= 11) {
@@ -147,8 +161,11 @@ export function getSmartRecommendation(
 
   // Generar razón contextual
   let reason = '';
-  const isToday = recommendedTask.dueDate === currentDay;
-  const isUrgent = recommendedTask.dueDate - currentDay <= 1;
+  const isToday = recommendedTask.dueDate === todayStr;
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowStr = tomorrow.toISOString().slice(0, 10);
+  const isUrgent = recommendedTask.dueDate === tomorrowStr;
   const isQuick = (recommendedTask.estimatedTime || 30) <= 30;
 
   // Si el usuario forzó la recomendación, agregar nota especial

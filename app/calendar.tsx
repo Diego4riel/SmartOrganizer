@@ -4,7 +4,8 @@ import { useDateContext } from '@/contexts/DateContext';
 import {
   convertirTareaDBaTask,
   ensureDatabaseLoaded,
-  obtenerTareasPorFecha
+  obtenerTareasPorFecha,
+  type UITask, // ✅ Importar UITask
 } from '@/src/database/database';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -14,14 +15,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type Task = {
-  id: string;
-  title: string;
-  description?: string;
-  priority: 'alta' | 'media' | 'baja';
-  dueDate?: string;
-  completed?: boolean;
-};
+// ✅ Usar UITask directamente
+type Task = UITask;
 
 export default function CalendarScreen() {
   const router = useRouter();

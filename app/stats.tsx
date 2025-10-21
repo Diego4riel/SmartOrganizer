@@ -3,7 +3,7 @@
 import {
   ensureDatabaseLoaded,
   obtenerTodasLasTareas,
-  type TareaDB,
+  type DBTaskRow,
 } from '@/src/database/database';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 export default function StatsScreen() {
   const router = useRouter();
   const [period, setPeriod] = useState<'week' | 'month'>('week');
-  const [allTasks, setAllTasks] = useState<TareaDB[]>([]);
+  const [allTasks, setAllTasks] = useState<DBTaskRow[]>([]);
   const [dbReady, setDbReady] = useState(false);
   const didInit = useRef(false);
 
@@ -57,7 +57,7 @@ export default function StatsScreen() {
     }, [dbReady, cargarTareas])
   );
 
-// Calcular estadísticas basadas en tareas reales de la BD
+  // Calcular estadísticas basadas en tareas reales de la BD
   const stats = useMemo(() => {
     const now = new Date();
     const currentDay = now.getDate();
@@ -69,16 +69,14 @@ export default function StatsScreen() {
 
     // Filtrar tareas según el período
     const tasksInPeriod = allTasks.filter((task) => {
-      if (!task.fechavencimiento) return false;
+      if (!task.due_date) return false;
 
-      const [year, month, day] = task.fechavencimiento.split('-').map(Number);
-      // ✅ Crear fecha normalizada a medianoche
-      const taskDate = new Date(year, month - 1, day);
+      const taskDate = new Date(task.due_date + 'T00:00:00'); // Normalizar a medianoche
 
       if (period === 'week') {
         // ✅ Semana actual: desde el lunes hasta el domingo
         const dayOfWeek = today.getDay();
-        const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek; // Si es domingo, retrocede 6 días
+        const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
         
         const weekStart = new Date(today);
         weekStart.setDate(today.getDate() + mondayOffset);
@@ -95,30 +93,37 @@ export default function StatsScreen() {
 
     // Total de tareas
     const total = tasksInPeriod.length;
-    const completed = tasksInPeriod.filter((t) => t.terminada === 1).length;
+    const completed = tasksInPeriod.filter((t) => t.completed === 1).length;
     const pending = total - completed;
     const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
 
     // Tareas por prioridad
-    const alta = tasksInPeriod.filter((t) => t.prioridad === 'alta');
-    const media = tasksInPeriod.filter((t) => t.prioridad === 'media');
-    const baja = tasksInPeriod.filter((t) => t.prioridad === 'baja');
+    const alta = tasksInPeriod.filter((t) => t.priority === 'alta');
+    const media = tasksInPeriod.filter((t) => t.priority === 'media');
+    const baja = tasksInPeriod.filter((t) => t.priority === 'baja');
 
-    const altaCompleted = alta.filter((t) => t.terminada === 1).length;
-    const mediaCompleted = media.filter((t) => t.terminada === 1).length;
-    const bajaCompleted = baja.filter((t) => t.terminada === 1).length;
+    const altaCompleted = alta.filter((t) => t.completed === 1).length;
+    const mediaCompleted = media.filter((t) => t.completed === 1).length;
+    const bajaCompleted = baja.filter((t) => t.completed === 1).length;
 
-    // Tiempo promedio (simulado basado en fecha de inicio y vencimiento)
-    const avgTime = tasksInPeriod.reduce((acc, task) => {
-      if (!task.fechavencimiento || !task.fechainicio) return acc;
-      
-      const inicio = new Date(task.fechainicio);
-      const vencimiento = new Date(task.fechavencimiento);
-      const dias = Math.abs(Math.ceil((vencimiento.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24)));
-      
-      return acc + Math.min(dias, 7);
-    }, 0) / (tasksInPeriod.length || 1);
+    // Tiempo promedio (simulado - aproximación simple con días entre fechas)
+    let totalDays = 0;
+    let countedTasks = 0;
 
+    tasksInPeriod.forEach((task) => {
+      if (task.due_date && task.completed === 1) {
+        // Aproximación: asumir que la tarea tomó un tiempo proporcional a su prioridad
+        let estimatedDays = 1;
+        if (task.priority === 'alta') estimatedDays = 2;
+        else if (task.priority === 'media') estimatedDays = 3;
+        else estimatedDays = 5;
+        
+        totalDays += Math.min(estimatedDays, 7); // máximo 7 días
+        countedTasks++;
+      }
+    });
+
+    const avgTime = countedTasks > 0 ? (totalDays / countedTasks) : 0;
     const roundedAvgTime = avgTime.toFixed(1);
 
     // Simular comparación con período anterior
@@ -126,23 +131,24 @@ export default function StatsScreen() {
     const improvement = ((parseFloat(prevAvgTime) - parseFloat(roundedAvgTime)) / parseFloat(prevAvgTime) * 100).toFixed(0);
     const isImprovement = parseFloat(roundedAvgTime) < parseFloat(prevAvgTime);
 
-    // Tarea más rápida y más lenta (basado en diferencia de fechas)
-    const completedWithDates = tasksInPeriod.filter(t => t.terminada === 1 && t.fechainicio && t.fechavencimiento);
+    // Tarea más rápida y más lenta (simulado)
+    const completedTasks = tasksInPeriod.filter(t => t.completed === 1);
     
-    let quickestTime = 999;
-    let slowestTime = 0;
+    let quickestTime = 7;
+    let slowestTime = 1;
     
-    completedWithDates.forEach(task => {
-      const inicio = new Date(task.fechainicio!);
-      const vencimiento = new Date(task.fechavencimiento!);
-      const dias = Math.ceil((vencimiento.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24));
+    completedTasks.forEach(task => {
+      let estimatedDays = 1;
+      if (task.priority === 'alta') estimatedDays = 1;
+      else if (task.priority === 'media') estimatedDays = 2;
+      else estimatedDays = 4;
       
-      if (dias < quickestTime) quickestTime = dias;
-      if (dias > slowestTime) slowestTime = dias;
+      if (estimatedDays < quickestTime) quickestTime = estimatedDays;
+      if (estimatedDays > slowestTime) slowestTime = estimatedDays;
     });
 
-    const quickest = completedWithDates.length > 0 ? quickestTime.toFixed(1) : '0.0';
-    const slowest = completedWithDates.length > 0 ? slowestTime.toFixed(1) : '0.0';
+    const quickest = completedTasks.length > 0 ? quickestTime.toFixed(1) : '0.0';
+    const slowest = completedTasks.length > 0 ? slowestTime.toFixed(1) : '0.0';
 
     // Racha de productividad
     const streak = Math.min(completed, 7);

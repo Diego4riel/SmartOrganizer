@@ -3,9 +3,9 @@
 import {
   ensureDatabaseLoaded,
   obtenerTodasLasTareas,
-  type TareaDB,
+  type DBTaskRow,
 } from '@/src/database/database';
-import { getMotivationalMessage, getSmartRecommendation, Recommendation } from '@/utils/aiRecommendation';
+import { getMotivationalMessage, getSmartRecommendation, Recommendation, Task } from '@/utils/aiRecommendation';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,19 +19,20 @@ type AcceptedRecommendation = {
   acceptedAt: Date;
 };
 
-// Convertir TareaDB al formato que espera getSmartRecommendation
-const convertirTareaParaIA = (tareaDB: TareaDB) => {
-  const dueDate = tareaDB.fechavencimiento ? new Date(tareaDB.fechavencimiento) : new Date();
+// Convertir DBTaskRow al formato que espera getSmartRecommendation
+const convertirTareaParaIA = (tareaDB: DBTaskRow): Task => {
+  const dueDate = tareaDB.due_date ? new Date(tareaDB.due_date) : new Date();
   
   return {
     id: tareaDB.id.toString(),
-    title: tareaDB.titulo,
-    priority: tareaDB.prioridad,
-    dueDate: dueDate.getDate(),
-    dueMonth: dueDate.getMonth(),
-    completed: tareaDB.terminada === 1,
+    title: tareaDB.title,
+    priority: tareaDB.priority,
+    dueDate: tareaDB.due_date,
+    completed: tareaDB.completed === 1,
+    status: tareaDB.status,
     estimatedTime: 30, // Valor por defecto, puedes ajustarlo según necesites
     effort: 'media' as const, // Valor por defecto
+    description: tareaDB.description || undefined,
   };
 };
 
@@ -43,7 +44,7 @@ export default function AIAssistantScreen() {
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [dbReady, setDbReady] = useState(false);
-  const [tasks, setTasks] = useState<any[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const didInit = useRef(false);
   const insets = useSafeAreaInsets();
 
@@ -483,7 +484,7 @@ const RecommendationCard: React.FC<{
           <View style={styles.taskDetailRow}>
             <Ionicons name="calendar-outline" size={18} color="#64748b" />
             <Text style={styles.taskDetailText}>
-              Vence: {rec.task.dueDate}/{rec.task.dueMonth + 1}
+              Vence: {rec.task.dueDate || 'Sin fecha'}
             </Text>
           </View>
 
