@@ -1,10 +1,15 @@
-// Este archivo se llama iaScreen.tsx - Versión mejorada con Aceptar/Rechazar (sin persistencia, ready for SQLite)
+// Este archivo se llama iaScreen.tsx - Versión mejorada con Base de Datos
 
-import { mockTasks } from '@/constants/taskData';
+import {
+  ensureDatabaseLoaded,
+  obtenerTodasLasTareas,
+  type TareaDB,
+} from '@/src/database/database';
 import { getMotivationalMessage, getSmartRecommendation, Recommendation } from '@/utils/aiRecommendation';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +19,22 @@ type AcceptedRecommendation = {
   acceptedAt: Date;
 };
 
+// Convertir TareaDB al formato que espera getSmartRecommendation
+const convertirTareaParaIA = (tareaDB: TareaDB) => {
+  const dueDate = tareaDB.fechavencimiento ? new Date(tareaDB.fechavencimiento) : new Date();
+  
+  return {
+    id: tareaDB.id.toString(),
+    title: tareaDB.titulo,
+    priority: tareaDB.prioridad,
+    dueDate: dueDate.getDate(),
+    dueMonth: dueDate.getMonth(),
+    completed: tareaDB.terminada === 1,
+    estimatedTime: 30, // Valor por defecto, puedes ajustarlo según necesites
+    effort: 'media' as const, // Valor por defecto
+  };
+};
+
 export default function AIAssistantScreen() {
   const [currentRecommendation, setCurrentRecommendation] = useState<Recommendation | null>(null);
   const [acceptedRecommendation, setAcceptedRecommendation] = useState<AcceptedRecommendation | null>(null);
@@ -21,7 +42,46 @@ export default function AIAssistantScreen() {
   const [acceptModalVisible, setAcceptModalVisible] = useState(false);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [dbReady, setDbReady] = useState(false);
+  const [tasks, setTasks] = useState<any[]>([]);
+  const didInit = useRef(false);
   const insets = useSafeAreaInsets();
+
+  // Inicializar BD
+  useEffect(() => {
+    if (didInit.current) return;
+    didInit.current = true;
+
+    (async () => {
+      try {
+        await ensureDatabaseLoaded();
+        setDbReady(true);
+      } catch (error) {
+        console.error('❌ Error al cargar DB en IA:', error);
+      }
+    })();
+  }, []);
+
+  // Cargar tareas
+  const cargarTareas = useCallback(() => {
+    if (!dbReady) return;
+
+    try {
+      const tareasDB = obtenerTodasLasTareas();
+      const tareasConvertidas = tareasDB.map(convertirTareaParaIA);
+      setTasks(tareasConvertidas);
+      console.log('🤖 Tareas cargadas en IA:', tareasConvertidas.length);
+    } catch (error) {
+      console.error('Error al cargar tareas en IA:', error);
+      setTasks([]);
+    }
+  }, [dbReady]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (dbReady) cargarTareas();
+    }, [dbReady, cargarTareas])
+  );
 
   const handleGenerateRecommendation = () => {
     setConfirmModalVisible(true);
@@ -36,7 +96,7 @@ export default function AIAssistantScreen() {
       const currentHour = now.getHours();
       const currentDay = now.getDate();
 
-      const rec = getSmartRecommendation(mockTasks, currentHour, currentDay, forceTask);
+      const rec = getSmartRecommendation(tasks, currentHour, currentDay, forceTask);
       setCurrentRecommendation(rec);
       setLoading(false);
     }, 1500);
@@ -77,11 +137,19 @@ export default function AIAssistantScreen() {
       const currentHour = now.getHours();
       const currentDay = now.getDate();
 
-      const rec = getSmartRecommendation(mockTasks, currentHour, currentDay, true);
+      const rec = getSmartRecommendation(tasks, currentHour, currentDay, true);
       setCurrentRecommendation(rec);
       setLoading(false);
     }, 1500);
   };
+
+  if (!dbReady) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#3b6cff' }}>
+        <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600' }}>Cargando asistente...</Text>
+      </View>
+    );
+  }
 
   const showEmptyState = !currentRecommendation && !loading && !acceptedRecommendation;
   const showAcceptedLog = !currentRecommendation && !loading && acceptedRecommendation;
