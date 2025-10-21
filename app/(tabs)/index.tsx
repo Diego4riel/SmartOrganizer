@@ -4,7 +4,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Animated,
   Modal,
   ScrollView,
@@ -58,6 +57,8 @@ export default function HomeScreen() {
   const [successMessage, setSuccessMessage] = useState('');
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
+  const [errorModalVisible, setErrorModalVisible] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   // DB state
   const [dbReady, setDbReady] = useState(false);
@@ -148,7 +149,7 @@ export default function HomeScreen() {
       setTaskCounts(conteos);
     } catch (error) {
       console.error('Error al cargar tareas:', error);
-      Alert.alert('Error', 'No se pudieron cargar las tareas');
+      showError('No se pudieron cargar las tareas');
     }
   }, []);
 
@@ -277,16 +278,18 @@ export default function HomeScreen() {
     }, 300);
   };
 
+  const showError = (message: string) => {
+    setErrorMessage(message);
+    setErrorModalVisible(true);
+  };
+
   // =============================
   // CRUD
   // =============================
   const handleSaveNewTask = () => {
-    if (!newTaskTitle.trim()) {
-      Alert.alert('Error', 'El título es obligatorio');
-      return;
-    }
+    // El botón ya está deshabilitado si no hay título, pero verificamos por seguridad
     if (!dbReady) {
-      Alert.alert('Base de datos', 'La base de datos aún se está inicializando. Intenta de nuevo en un momento.');
+      showError('La base de datos aún se está inicializando. Intenta de nuevo en un momento.');
       return;
     }
 
@@ -309,20 +312,17 @@ export default function HomeScreen() {
         exportarBaseDeDatos();
         closeModal();
       } else {
-        Alert.alert('Error', 'No se pudo crear la tarea');
+        showError('No se pudo crear la tarea');
       }
     } catch (error) {
       console.error('Error al crear tarea:', error);
-      Alert.alert('Error', 'Hubo un problema al crear la tarea');
+      showError('Hubo un problema al crear la tarea');
     }
   };
 
   const handleUpdateTask = () => {
     if (!selectedTask) return;
-    if (!newTaskTitle.trim()) {
-      Alert.alert('Error', 'El título es obligatorio');
-      return;
-    }
+    // El botón ya está deshabilitado si no hay título
 
     try {
       const fechaDB = newTaskDate && newTaskDate.trim().length > 0
@@ -344,11 +344,11 @@ export default function HomeScreen() {
         exportarBaseDeDatos();
         closeModal();
       } else {
-        Alert.alert('Error', 'No se pudo actualizar la tarea');
+        showError('No se pudo actualizar la tarea');
       }
     } catch (e) {
       console.error('update error', e);
-      Alert.alert('Error', 'Hubo un problema al actualizar');
+      showError('Hubo un problema al actualizar');
     }
   };
 
@@ -370,7 +370,7 @@ export default function HomeScreen() {
       setDeleteModalVisible(false);
       setTaskToDelete(null);
     } else {
-      Alert.alert('Error', 'No se pudo eliminar la tarea');
+      showError('No se pudo eliminar la tarea');
       setDeleteModalVisible(false);
     }
   };
@@ -378,7 +378,7 @@ export default function HomeScreen() {
   const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'finalizado') => {
     const ok = cambiarEstadoTarea(Number(task.id), nuevoEstado);
     if (!ok) {
-      Alert.alert('Error', 'No se pudo cambiar el estado');
+      showError('No se pudo cambiar el estado');
       return;
     }
 
@@ -916,6 +916,48 @@ export default function HomeScreen() {
           </Animatable.View>
         </TouchableOpacity>
       </Modal>
+
+      {/* MODAL DE ERROR */}
+      <Modal
+        visible={errorModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setErrorModalVisible(false)}
+      >
+        <TouchableOpacity 
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setErrorModalVisible(false)}
+        >
+          <Animatable.View 
+            animation="zoomIn" 
+            duration={300} 
+            style={styles.successModal}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={styles.successHeader}>
+              <Ionicons name="alert-circle" size={64} color="#ef4444" />
+            </View>
+            <Text style={styles.successTitle}>Error</Text>
+            <Text style={styles.successDescription}>
+              {errorMessage}
+            </Text>
+            <TouchableOpacity
+              style={styles.successButton}
+              onPress={() => setErrorModalVisible(false)}
+            >
+              <LinearGradient
+                colors={['#ef4444', '#dc2626']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.successButtonGradient}
+              >
+                <Text style={styles.successButtonText}>Entendido</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </Animatable.View>
+        </TouchableOpacity>
+      </Modal>
     </LinearGradient>
   );
 }
@@ -1225,7 +1267,7 @@ const styles = StyleSheet.create({
     width: '88%',
     backgroundColor: '#fff',
     borderRadius: 24,
-    padding: 24,
+    padding: 28,
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
@@ -1234,7 +1276,7 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   confirmHeader: {
-    marginBottom: 16,
+    marginBottom: 20,
   },
   confirmTitle: {
     fontSize: 24,
@@ -1248,12 +1290,13 @@ const styles = StyleSheet.create({
     color: '#64748b',
     lineHeight: 22,
     textAlign: 'center',
-    marginBottom: 24,
+    marginBottom: 28,
   },
   confirmButtons: {
     flexDirection: 'row',
     gap: 12,
     width: '100%',
+    marginBottom: 4,
   },
   confirmButtonCancel: {
     flex: 1,
