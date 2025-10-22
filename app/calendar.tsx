@@ -1,11 +1,12 @@
-// Este archivo se llama calendar.tsx y define la pantalla del calendario en una aplicación de gestión de tareas.
+// calendar.tsx - Versión con rangos de tareas y corrección de zona horaria local
 
 import { useDateContext } from '@/contexts/DateContext';
 import {
   convertirTareaDBaTask,
   ensureDatabaseLoaded,
   obtenerTareasPorFecha,
-  type UITask, // ✅ Importar UITask
+  obtenerTodasLasTareas,
+  type UITask,
 } from '@/src/database/database';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -15,8 +16,19 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-// ✅ Usar UITask directamente
 type Task = UITask;
+
+// ==========================================================
+// 🎯 CORRECCIÓN FECHAS: Función para formatear fechas localmente
+// Esto asegura que la fecha se guarde y filtre como YYYY-MM-DD sin desfase UTC.
+// ==========================================================
+const getFormattedDate = (day: number, month: number, year: number): string => {
+  // El mes es base 0 en JS, pero el formato YYYY-MM-DD usa base 1 (1-12)
+  const m = month + 1; 
+  return `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+// ==========================================================
+
 
 export default function CalendarScreen() {
   const router = useRouter();
@@ -25,15 +37,16 @@ export default function CalendarScreen() {
   const [currentMonth, setCurrentMonth] = useState(calendarDate.getMonth());
   const [currentYear, setCurrentYear] = useState(calendarDate.getFullYear());
   const [tasksForSelectedDate, setTasksForSelectedDate] = useState<Task[]>([]);
+  const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [dbReady, setDbReady] = useState(false);
   const didInit = useRef(false);
+  const hasSetTodayRef = useRef(false);
 
   const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 
                       'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   
   const daysOfWeek = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
-  // Inicializar BD
   useEffect(() => {
     if (didInit.current) return;
     didInit.current = true;
@@ -48,11 +61,21 @@ export default function CalendarScreen() {
     })();
   }, []);
 
-  // Cargar tareas del día seleccionado
+  useEffect(() => {
+    if (!hasSetTodayRef.current && dbReady) {
+      const today = new Date();
+      setCalendarDate(today);
+      setCurrentMonth(today.getMonth());
+      setCurrentYear(today.getFullYear());
+      hasSetTodayRef.current = true;
+    }
+  }, [dbReady, setCalendarDate]);
+
   const cargarTareas = useCallback(() => {
     if (!dbReady) return;
     
     try {
+      // 🎯 Aquí se llama a la función de la base de datos (database.ts) para la lista inferior.
       const tareasDB = obtenerTareasPorFecha(
         calendarDate.getDate(),
         calendarDate.getMonth(),
@@ -61,15 +84,17 @@ export default function CalendarScreen() {
       
       const tareasConvertidas = tareasDB.map(convertirTareaDBaTask);
       setTasksForSelectedDate(tareasConvertidas);
+
+      const todasTareasDB = obtenerTodasLasTareas();
+      const todasTareasConvertidas = todasTareasDB.map(convertirTareaDBaTask);
+      setAllTasks(todasTareasConvertidas);
       
-      console.log('📅 Tareas cargadas para fecha:', calendarDate.toDateString(), ':', tareasConvertidas.length);
     } catch (error) {
       console.error('Error al cargar tareas del calendario:', error);
       setTasksForSelectedDate([]);
     }
   }, [calendarDate, dbReady]);
 
-  // Recargar cuando cambia la fecha o cuando vuelve el foco
   useFocusEffect(
     useCallback(() => {
       if (dbReady) cargarTareas();
@@ -80,7 +105,6 @@ export default function CalendarScreen() {
     if (dbReady) cargarTareas();
   }, [calendarDate, dbReady, cargarTareas]);
 
-  // Sincronizar mes actual cuando cambia la fecha seleccionada desde otra pantalla
   useEffect(() => {
     setCurrentMonth(calendarDate.getMonth());
     setCurrentYear(calendarDate.getFullYear());
@@ -104,41 +128,54 @@ export default function CalendarScreen() {
     }
   };
 
-  // Calcular días del mes actual
   const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
-  const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
+  // El día 0 de JS es Domingo, queremos que Lun sea 0.
+  const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1; 
 
-  // Días del mes anterior
   const daysInPrevMonth = new Date(currentYear, currentMonth, 0).getDate();
   const prevMonthDays = Array.from(
     { length: adjustedFirstDay },
-    (_, i) => ({ day: daysInPrevMonth - adjustedFirstDay + i + 1, isCurrentMonth: false })
+    (_, i) => ({ 
+        day: daysInPrevMonth - adjustedFirstDay + i + 1, 
+        isCurrentMonth: false,
+        month: currentMonth - 1 < 0 ? 11 : currentMonth - 1,
+        year: currentMonth - 1 < 0 ? currentYear - 1 : currentYear,
+    })
   );
 
-  // Días del mes actual
   const currentMonthDays = Array.from(
     { length: daysInCurrentMonth },
-    (_, i) => ({ day: i + 1, isCurrentMonth: true })
+    (_, i) => ({ 
+        day: i + 1, 
+        isCurrentMonth: true,
+        month: currentMonth,
+        year: currentYear,
+    })
   );
 
-  // Días del siguiente mes
+  const nextMonth = currentMonth + 1 > 11 ? 0 : currentMonth + 1;
+  const nextYear = currentMonth + 1 > 11 ? currentYear + 1 : currentYear;
+
   const totalDays = prevMonthDays.length + currentMonthDays.length;
   const nextMonthDaysCount = totalDays % 7 === 0 ? 0 : 7 - (totalDays % 7);
   const nextMonthDays = Array.from(
     { length: nextMonthDaysCount },
-    (_, i) => ({ day: i + 1, isCurrentMonth: false })
+    (_, i) => ({ 
+        day: i + 1, 
+        isCurrentMonth: false,
+        month: nextMonth,
+        year: nextYear,
+    })
   );
 
   const daysInMonth = [...prevMonthDays, ...currentMonthDays, ...nextMonthDays];
 
-  // Obtener fecha actual
   const now = new Date();
   const todayDay = now.getDate();
   const todayMonth = now.getMonth();
   const todayYear = now.getFullYear();
 
-  // Agrupar tareas por prioridad
   const tasksByPriority = {
     alta: tasksForSelectedDate.filter(t => t.priority === 'alta'),
     media: tasksForSelectedDate.filter(t => t.priority === 'media'),
@@ -152,22 +189,65 @@ export default function CalendarScreen() {
     return '#d94e46';
   };
 
-  // Función para obtener tareas de un día específico (para mostrar puntos en el calendario)
-  const getTasksForDay = (day: number, month: number, year: number): Task[] => {
-    if (!dbReady) return [];
+  const isDateInTaskRange = (day: number, month: number, year: number, task: Task): boolean => {
+    if (!task.startDate || !task.dueDate) return false;
     
-    try {
-      const tareasDB = obtenerTareasPorFecha(day, month, year);
-      return tareasDB.map(convertirTareaDBaTask);
-    } catch (error) {
-      console.error('Error al obtener tareas del día:', error);
-      return [];
-    }
+    // 🎯 CORRECCIÓN: Usar la función auxiliar para obtener la fecha local correcta (YYYY-MM-DD)
+    const dateStr = getFormattedDate(day, month, year); 
+    
+    // La fecha seleccionada debe estar entre el inicio y el fin (ambos inclusive)
+    return dateStr >= task.startDate && dateStr <= task.dueDate;
   };
 
-  // Manejar selección de día
-  const handleDayPress = (day: number) => {
-    const newDate = new Date(currentYear, currentMonth, day);
+  const getTaskRangesForDay = (day: number, month: number, year: number): { priority: 'alta' | 'media' | 'baja', count: number }[] => {
+    // Necesitamos la fecha en formato YYYY-MM-DD para la comparación
+    const dateStr = getFormattedDate(day, month, year);
+
+    const tasksInRange = allTasks.filter(task => {
+        const start = task.startDate;
+        const end = task.dueDate;
+        const statusOK = task.status !== 'finalizado' && !task.completed;
+
+        if (!statusOK) return false;
+
+        // 1. Tarea con rango (Start y End)
+        if (start && end) {
+            return dateStr >= start && dateStr <= end;
+        }
+
+        // 2. Tarea con solo Fecha de Inicio (activa desde el inicio en adelante)
+        if (start && !end) {
+            return dateStr >= start;
+        }
+        
+        // 3. Tarea con solo Fecha de Vencimiento (activa solo en la fecha de vencimiento)
+        if (end && !start) {
+            return dateStr === end;
+        }
+
+        // 4. Tarea sin fechas (no debería aparecer en el calendario por rango, pero la mantenemos por consistencia)
+        if (!start && !end) {
+            return false; 
+        }
+
+        return false;
+    });
+
+    const grouped = tasksInRange.reduce((acc, task) => {
+      const priority = task.priority;
+      if (!acc[priority]) acc[priority] = 0;
+      acc[priority]++;
+      return acc;
+    }, {} as Record<'alta' | 'media' | 'baja', number>);
+
+    return (['alta', 'media', 'baja'] as const)
+      .filter(p => grouped[p] > 0)
+      .map(p => ({ priority: p, count: grouped[p] }));
+  };
+
+  const handleDayPress = (day: number, month: number, year: number) => {
+    // 🎯 Crear la fecha usando componentes (año, mes, día) para asegurar que se use la hora local
+    const newDate = new Date(year, month, day); 
     setCalendarDate(newDate);
   };
 
@@ -187,7 +267,6 @@ export default function CalendarScreen() {
       style={styles.gradientContainer}
     >
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
-        {/* HEADER */}
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.menuButton}>
             <Ionicons name="arrow-back" size={26} color="#fff" />
@@ -206,7 +285,6 @@ export default function CalendarScreen() {
           <View style={styles.menuButton} />
         </View>
 
-        {/* CALENDARIO */}
         <View style={styles.calendarCard}>
           <LinearGradient
             colors={['#4a6cff', '#865cff']}
@@ -221,7 +299,6 @@ export default function CalendarScreen() {
             ))}
           </LinearGradient>
 
-          {/* Días */}
           <View style={styles.daysGrid}>
             {daysInMonth.map((item, index) => {
               const isSelected = 
@@ -236,22 +313,13 @@ export default function CalendarScreen() {
                 currentYear === todayYear && 
                 item.isCurrentMonth;
               
-              // Obtener tareas del día
-              const dayTasks = item.isCurrentMonth ? getTasksForDay(item.day, currentMonth, currentYear) : [];
-              const hasAlta = dayTasks.some(t => t.priority === 'alta');
-              const hasMedia = dayTasks.some(t => t.priority === 'media');
-              const hasBaja = dayTasks.some(t => t.priority === 'baja');
-              
-              const priorityDots = [];
-              if (hasAlta) priorityDots.push('#d94e46');
-              if (hasMedia) priorityDots.push('#e4d071');
-              if (hasBaja) priorityDots.push('#8fd194');
+              const taskRanges = item.isCurrentMonth ? getTaskRangesForDay(item.day, currentMonth, currentYear) : [];
 
               return (
                 <TouchableOpacity
                   key={index}
                   style={styles.dayCell}
-                  onPress={() => item.isCurrentMonth && handleDayPress(item.day)}
+                  onPress={() => item.isCurrentMonth && handleDayPress(item.day, item.month, item.year)}
                   activeOpacity={0.7}
                 >
                   <View
@@ -271,12 +339,15 @@ export default function CalendarScreen() {
                       {item.day}
                     </Text>
                   </View>
-                  {priorityDots.length > 0 && !isSelected && (
-                    <View style={styles.priorityDotsContainer}>
-                      {priorityDots.map((color, i) => (
+                  {taskRanges.length > 0 && !isSelected && (
+                    <View style={styles.taskRangesContainer}>
+                      {taskRanges.map((range, i) => (
                         <View
                           key={i}
-                          style={[styles.priorityDot, { backgroundColor: color }]}
+                          style={[
+                            styles.taskRangeBar,
+                            { backgroundColor: getPriorityColor(range.priority) }
+                          ]}
                         />
                       ))}
                     </View>
@@ -287,13 +358,11 @@ export default function CalendarScreen() {
           </View>
         </View>
 
-        {/* SECCIÓN BLANCA */}
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
           style={styles.whiteSection}
         >
-          {/* Fecha seleccionada */}
           <View style={styles.selectedDateHeader}>
             <Text style={styles.selectedDateNumber}>{calendarDate.getDate()}</Text>
             <Text style={styles.selectedDateDay}>
@@ -301,7 +370,6 @@ export default function CalendarScreen() {
             </Text>
           </View>
 
-          {/* Mostrar mensaje si no hay tareas */}
           {tasksForSelectedDate.length === 0 ? (
             <View style={styles.noTasksContainer}>
               <Ionicons name="calendar-outline" size={48} color="#cbd5e1" />
@@ -309,7 +377,6 @@ export default function CalendarScreen() {
             </View>
           ) : (
             <>
-              {/* Prioridad Alta */}
               {tasksByPriority.alta.length > 0 && (
                 <View style={styles.prioritySection}>
                   <View style={[styles.priorityHeader, { backgroundColor: getPriorityColor('alta') }]}>
@@ -330,7 +397,6 @@ export default function CalendarScreen() {
                 </View>
               )}
 
-              {/* Prioridad Media */}
               {tasksByPriority.media.length > 0 && (
                 <View style={styles.prioritySection}>
                   <View style={[styles.priorityHeader, { backgroundColor: getPriorityColor('media') }]}>
@@ -351,7 +417,6 @@ export default function CalendarScreen() {
                 </View>
               )}
 
-              {/* Prioridad Baja */}
               {tasksByPriority.baja.length > 0 && (
                 <View style={styles.prioritySection}>
                   <View style={[styles.priorityHeader, { backgroundColor: getPriorityColor('baja') }]}>
@@ -479,16 +544,17 @@ const styles = StyleSheet.create({
   dayTextInactive: { color: '#bbb' },
   dayTextSelected: { color: '#fff', fontWeight: '800' },
   
-  priorityDotsContainer: {
+  taskRangesContainer: {
     position: 'absolute',
-    bottom: 4,
-    flexDirection: 'row',
-    gap: 3,
+    bottom: 2,
+    flexDirection: 'column',
+    gap: 2,
+    alignItems: 'center',
   },
-  priorityDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+  taskRangeBar: {
+    width: 32,
+    height: 3,
+    borderRadius: 1.5,
   },
 
   whiteSection: {

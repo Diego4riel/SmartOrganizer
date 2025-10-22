@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
+import { Audio } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +16,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Animatable from 'react-native-animatable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDateContext } from '../../contexts/DateContext';
@@ -30,25 +31,121 @@ import {
   obtenerTodasLasTareas,
 } from '../../src/database/database';
 
-// =============================
-// Tipos
-// =============================
 type Task = {
   id: string;
   title: string;
   description?: string;
   priority: 'alta' | 'media' | 'baja';
+  startDate?: string | null;
   dueDate?: string | null;
   completed?: boolean;
   status?: 'pendiente' | 'en_curso' | 'finalizado';
 };
 
+function formatDateForDatabase(date: Date): string {
+  const y = date.getFullYear();
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+// ==========================================================
+
+
+function getTaskCategoryByDate(task: Task, selectedDateStr: string): 'todo' | 'progress' | 'done' | null {
+  // 1. Prioridad máxima: el estado manual
+  if (task.status === 'finalizado' || task.completed) {
+    return 'done';
+  }
+  if (task.status === 'pendiente') {
+    return 'todo';
+  }
+  if (task.status === 'en_curso') {
+    return 'progress';
+  }
+
+  // 2. Lógica automática basada en fechas (solo si no tiene status manual)
+  const today = selectedDateStr;
+  const start = task.startDate;
+  const end = task.dueDate;
+
+  // Si tiene rango de fechas y la fecha seleccionada está entre ellas, es 'En curso' (progress)
+  if (start && end && today >= start && today <= end) {
+    return 'progress';
+  }
+  
+  // Si solo tiene fecha de vencimiento y es hoy o ya pasó, es 'En curso' (progress)
+  if (!start && end && today >= end) {
+      return 'progress';
+  }
+
+  // Si tiene fecha de inicio y ya la alcanzó, es 'En curso' (progress)
+  if (start && today >= start) {
+      return 'progress';
+  }
+
+  // Si tiene fechas pero la fecha seleccionada es ANTERIOR al inicio, es 'Por hacer' (todo)
+  if (start && today < start) {
+    return 'todo';
+  }
+
+  // Si no tiene fechas, o ninguna de las anteriores se cumplió, va a 'progress' (que cubre las tareas sin fecha o que han comenzado pero no finalizado)
+  if (!start && !end) {
+    return 'progress'; 
+  }
+  
+  return 'progress';
+}
+
+function isTaskVisibleOnDate(task: Task, selectedDateStr: string): boolean {
+  const today = selectedDateStr;
+  
+  // Si no tiene fechas, siempre es visible
+  if (!task.startDate && !task.dueDate) {
+    return true;
+  }
+
+  // Compara como fechas YYYY-MM-DD
+  const start = task.startDate;
+  const end = task.dueDate;
+
+  // 1. Tarea con rango (Start y End)
+  if (start && end) {
+    return today >= start && today <= end;
+  }
+
+  // 2. Tarea con solo Fecha de Inicio
+  // Será visible desde la fecha de inicio en adelante
+  if (start && !end) {
+    return today >= start;
+  }
+  
+  // 3. Tarea con solo Fecha de Vencimiento
+  // Será visible solo el día de la fecha de vencimiento (comportamiento original para DueDate solo)
+  if (end && !start) {
+    return today === end;
+  }
+  
+  // En caso de que haya pasado un filtro anterior (debería ser true por el primer if)
+  return false;
+}
+
+function isTaskOverdue(task: Task): boolean {
+  if (task.status === 'finalizado' || task.completed) {
+    return false;
+  }
+  
+  if (!task.dueDate) {
+    return false;
+  }
+  
+  const today = formatDateForDatabase(new Date()); // Usar la función local
+  return today > task.dueDate;
+}
+
 export default function HomeScreen() {
-  // Contexto de fecha + UI de secciones
   const { selectedDate, setSelectedDate } = useDateContext();
   const [selectedSection, setSelectedSection] = useState<'todo' | 'progress' | 'done'>('todo');
-
-  // Modal state
+  const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedPriority, setSelectedPriority] = useState<'alta' | 'media' | 'baja' | null>(null);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -61,22 +158,20 @@ export default function HomeScreen() {
   const [errorModalVisible, setErrorModalVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // DB state
   const [dbReady, setDbReady] = useState(false);
   const didInit = useRef(false);
 
-  // Form state (add/edit)
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDescription, setNewTaskDescription] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<'alta' | 'media' | 'baja'>('media');
-  const [newTaskDate, setNewTaskDate] = useState<Date>(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [newTaskStartDate, setNewTaskStartDate] = useState<Date>(new Date());
+  const [newTaskDueDate, setNewTaskDueDate] = useState<Date>(new Date());
+  const [showStartDatePicker, setShowStartDatePicker] = useState(false);
+  const [showDueDatePicker, setShowDueDatePicker] = useState(false);
 
-  // Tasks
   const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [taskCounts, setTaskCounts] = useState({ porHacer: 0, enCurso: 0, finalizadas: 0 });
 
-  // Animaciones (selector de estado)
   const [statusAnimating, setStatusAnimating] = useState(false);
   const statusScale = useRef(new Animated.Value(1)).current;
   const statusOpacity = useRef(new Animated.Value(1)).current;
@@ -84,15 +179,41 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  // =============================
-  // Semana basada en HOY (no en selectedDate) + etiquetas
-  // =============================
+// Función para reproducir sonido de éxito
+  async function playSuccessSound() {
+    try {
+      const { sound: newSound } = await Audio.Sound.createAsync(
+        require('../../assets/sounds/success.mp3'),
+        { shouldPlay: true }
+      );
+      setSound(newSound);
+      
+      // Descargar el sonido después de reproducirlo
+      newSound.setOnPlaybackStatusUpdate((status) => {
+        if (status.isLoaded && status.didJustFinish) {
+          newSound.unloadAsync();
+        }
+      });
+    } catch (error) {
+      console.log('Error al reproducir sonido:', error);
+    }
+  }
+
+  // Limpiar sonido al desmontar componente
+  useEffect(() => {
+    return sound
+      ? () => {
+          sound.unloadAsync();
+        }
+      : undefined;
+  }, [sound]);
+
   const getWeekDays = () => {
     const days: Date[] = [];
     const today = new Date();
     const currentDay = today.getDay();
     const monday = new Date(today);
-    const diff = currentDay === 0 ? -6 : 1 - currentDay; // lunes como inicio
+    const diff = currentDay === 0 ? -6 : 1 - currentDay;
     monday.setDate(today.getDate() + diff);
     for (let i = 0; i < 7; i++) {
       const day = new Date(monday);
@@ -116,9 +237,6 @@ export default function HomeScreen() {
   };
   const dayLabel = getDayLabel();
 
-  // =============================
-  // DB init + carga
-  // =============================
   useEffect(() => {
     if (didInit.current) return;
     didInit.current = true;
@@ -161,23 +279,18 @@ export default function HomeScreen() {
     }, [dbReady, cargarTareas])
   );
 
-  // =============================
-  // ✅ NUEVO: Calcular tareas del día seleccionado
-  // =============================
   const { selectedDayPendingCount, selectedDayInProgressCount, selectedDayDoneCount } = useMemo(() => {
-    const selectedDateStr = selectedDate.toISOString().slice(0, 10);
-    const filteredTasks = allTasks.filter((t) => t.dueDate === selectedDateStr);
+    // Usar formatDateForDatabase para la fecha seleccionada para evitar desfase en el filtro
+    const selectedDateStr = formatDateForDatabase(selectedDate);
+    const visibleTasks = allTasks.filter((t) => isTaskVisibleOnDate(t, selectedDateStr));
     
     return {
-      selectedDayPendingCount: filteredTasks.filter((t) => getTaskStatus(t) === 'pendiente').length,
-      selectedDayInProgressCount: filteredTasks.filter((t) => getTaskStatus(t) === 'en_curso').length,
-      selectedDayDoneCount: filteredTasks.filter((t) => getTaskStatus(t) === 'finalizado').length,
+      selectedDayPendingCount: visibleTasks.filter((t) => getTaskCategoryByDate(t, selectedDateStr) === 'todo').length,
+      selectedDayInProgressCount: visibleTasks.filter((t) => getTaskCategoryByDate(t, selectedDateStr) === 'progress').length,
+      selectedDayDoneCount: visibleTasks.filter((t) => getTaskCategoryByDate(t, selectedDateStr) === 'done').length,
     };
   }, [allTasks, selectedDate]);
 
-  // =============================
-  // Helpers UI/UX
-  // =============================
   const getPriorityColor = (priority: 'alta' | 'media' | 'baja') => {
     if (priority === 'alta') return '#d94e46';
     if (priority === 'media') return '#e4d071';
@@ -195,40 +308,28 @@ export default function HomeScreen() {
   function getTaskStatus(task: Task): 'pendiente' | 'en_curso' | 'finalizado' {
     if (task.status) return task.status;
     if (task.completed) return 'finalizado';
-    const hoy = new Date().toISOString().slice(0, 10);
-    if (task.dueDate === hoy) return 'en_curso';
+    
+    const today = formatDateForDatabase(new Date());
+    const category = getTaskCategoryByDate(task, today);
+    
+    if (category === 'done') return 'finalizado';
+    if (category === 'progress') return 'en_curso';
     return 'pendiente';
   }
 
-  // =============================
-  // ✅ MODIFICADO: Filtrar por fecha seleccionada
-  // =============================
   const getTasksByPriority = (priority: 'alta' | 'media' | 'baja') => {
-    // Convertir selectedDate a formato YYYY-MM-DD para comparar
-    const selectedDateStr = selectedDate.toISOString().slice(0, 10);
+    const selectedDateStr = formatDateForDatabase(selectedDate);
     
-    // Filtrar por prioridad Y por fecha seleccionada
-    let filteredTasks = allTasks.filter((t) => {
-      const matchesPriority = t.priority === priority;
-      const matchesDate = t.dueDate === selectedDateStr;
-      return matchesPriority && matchesDate;
+    let filteredTasks = allTasks.filter((t) => t.priority === priority);
+    filteredTasks = filteredTasks.filter((t) => isTaskVisibleOnDate(t, selectedDateStr));
+    filteredTasks = filteredTasks.filter((t) => {
+      const category = getTaskCategoryByDate(t, selectedDateStr);
+      return category === selectedSection;
     });
-    
-    // Luego filtrar por sección (todo/progress/done)
-    if (selectedSection === 'todo') {
-      filteredTasks = filteredTasks.filter((t) => getTaskStatus(t) === 'pendiente');
-    } else if (selectedSection === 'progress') {
-      filteredTasks = filteredTasks.filter((t) => getTaskStatus(t) === 'en_curso');
-    } else if (selectedSection === 'done') {
-      filteredTasks = filteredTasks.filter((t) => getTaskStatus(t) === 'finalizado');
-    }
     
     return filteredTasks;
   };
 
-  // =============================
-  // Modal controls
-  // =============================
   const openPriorityModal = (priority: 'alta' | 'media' | 'baja') => {
     setSelectedPriority(priority);
     setModalView('list');
@@ -245,7 +346,8 @@ export default function HomeScreen() {
     setNewTaskTitle('');
     setNewTaskDescription('');
     setNewTaskPriority('media');
-    setNewTaskDate(new Date());
+    setNewTaskStartDate(new Date());
+    setNewTaskDueDate(new Date());
     setModalView('add');
     setModalVisible(true);
   };
@@ -256,11 +358,20 @@ export default function HomeScreen() {
     setNewTaskDescription(task.description ?? '');
     setNewTaskPriority(task.priority);
     
-    // Convertir dueDate string a Date object
-    if (task.dueDate) {
-      setNewTaskDate(new Date(task.dueDate));
+    // Al abrir para edición, si la fecha existe, usa esa fecha.
+    if (task.startDate) {
+      // Necesitamos una nueva instancia de Date para manipular la fecha sin hora
+      const [y, m, d] = task.startDate.split('-').map(Number);
+      setNewTaskStartDate(new Date(y, m - 1, d)); 
     } else {
-      setNewTaskDate(new Date());
+      setNewTaskStartDate(new Date());
+    }
+    
+    if (task.dueDate) {
+      const [y, m, d] = task.dueDate.split('-').map(Number);
+      setNewTaskDueDate(new Date(y, m - 1, d));
+    } else {
+      setNewTaskDueDate(new Date());
     }
     
     setModalView('edit');
@@ -292,25 +403,23 @@ export default function HomeScreen() {
     setErrorModalVisible(true);
   };
 
-  // =============================
-  // CRUD
-  // =============================
   const handleSaveNewTask = () => {
-    // El botón ya está deshabilitado si no hay título, pero verificamos por seguridad
     if (!dbReady) {
       showError('La base de datos aún se está inicializando. Intenta de nuevo en un momento.');
       return;
     }
 
     try {
-      // Convertir Date a formato YYYY-MM-DD
-      const fechaDB = newTaskDate.toISOString().slice(0, 10);
+      // 🎯 CORRECCIÓN: Usar la función de formato local
+      const startDateDB = formatDateForDatabase(newTaskStartDate);
+      const dueDateDB = formatDateForDatabase(newTaskDueDate);
 
       const created = crearTarea(
         newTaskTitle.trim(),
         newTaskDescription.trim() || '',
         newTaskPriority,
-        fechaDB
+        startDateDB,
+        dueDateDB
       );
 
       if (created) {
@@ -330,18 +439,19 @@ export default function HomeScreen() {
 
   const handleUpdateTask = () => {
     if (!selectedTask) return;
-    // El botón ya está deshabilitado si no hay título
 
     try {
-      // Convertir Date a formato YYYY-MM-DD
-      const fechaDB = newTaskDate.toISOString().slice(0, 10);
+      // 🎯 CORRECCIÓN: Usar la función de formato local
+      const startDateDB = formatDateForDatabase(newTaskStartDate);
+      const dueDateDB = formatDateForDatabase(newTaskDueDate);
 
       const ok = actualizarTarea(
         Number(selectedTask.id),
         newTaskTitle.trim(),
         newTaskDescription.trim(),
         newTaskPriority,
-        fechaDB
+        startDateDB,
+        dueDateDB
       );
 
       if (ok) {
@@ -382,39 +492,52 @@ export default function HomeScreen() {
     }
   };
 
-  const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'finalizado') => {
-    const ok = cambiarEstadoTarea(Number(task.id), nuevoEstado);
-    if (!ok) {
-      showError('No se pudo cambiar el estado');
-      return;
-    }
+const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'finalizado') => {
+  const ok = cambiarEstadoTarea(Number(task.id), nuevoEstado);
+  if (!ok) {
+    showError('No se pudo cambiar el estado');
+    return;
+  }
 
-    setStatusAnimating(true);
+  // Reproducir sonido si se marca como finalizado
+  if (nuevoEstado === 'finalizado') {
+    playSuccessSound(); 
+  }
 
-    Animated.parallel([
-      Animated.timing(statusOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-      Animated.timing(statusScale, { toValue: 0.85, duration: 150, useNativeDriver: true }),
-    ]).start(() => {
-      const completada = nuevoEstado === 'finalizado';
-      setSelectedTask({ ...task, completed: completada, status: nuevoEstado });
-      setAllTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, completed: completada, status: nuevoEstado } : t)));
+  setStatusAnimating(true);
 
-      setTimeout(() => {
-        Animated.parallel([
-          Animated.timing(statusOpacity, { toValue: 1, duration: 150, useNativeDriver: true }),
-          Animated.spring(statusScale, { toValue: 1, friction: 4, tension: 50, useNativeDriver: true }),
-        ]).start(() => {
-          setStatusAnimating(false);
-          cargarTareas();
-          exportarBaseDeDatos();
-        });
-      }, 10);
-    });
-  };
+  // 1. Preparamos el objeto actualizado
+  const completada = nuevoEstado === 'finalizado';
+  const updatedTask: Task = { ...task, completed: completada, status: nuevoEstado };
+  
+  // 2. Actualizamos el detalle de la tarea seleccionada en el modal
+  setSelectedTask(updatedTask); 
 
-  // =============================
-  // Loading
-  // =============================
+  // 3. ACTUALIZACIÓN CRÍTICA DEL ESTADO LOCAL (allTasks)
+  setAllTasks((prev) => 
+    prev.map((t) => (t.id === updatedTask.id ? updatedTask : t))
+  );
+
+  // 4. Animación de cambio de estado
+  Animated.parallel([
+    Animated.timing(statusOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
+    Animated.timing(statusScale, { toValue: 0.85, duration: 150, useNativeDriver: true }),
+  ]).start(() => {
+    
+    setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(statusOpacity, { toValue: 1, duration: 150, useNativeDriver: true }),
+        Animated.spring(statusScale, { toValue: 1, friction: 4, tension: 50, useNativeDriver: true }),
+      ]).start(() => {
+        setStatusAnimating(false);
+        
+        // Mantener SOLO exportarBaseDeDatos() y ELIMINAR cargarTareas()
+        exportarBaseDeDatos(); 
+      });
+    }, 10);
+  });
+};
+
   if (!dbReady) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#3b6cff' }}>
@@ -423,14 +546,10 @@ export default function HomeScreen() {
     );
   }
 
-  // =============================
-  // UI
-  // =============================
   return (
     <LinearGradient colors={['#3b6cff', '#7a5cff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
       <SafeAreaView style={[styles.safe, { paddingTop: insets.top }]}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}>
-          {/* HEADER */}
           <View style={styles.header}>
             <View style={styles.headerRow}>
               <View style={styles.headerButton}>
@@ -454,11 +573,10 @@ export default function HomeScreen() {
 
             <Text style={styles.notice}>
               {selectedDayPendingCount > 0 
-                ? `¡Te quedan ${selectedDayPendingCount} tareas pendientes para ${dayLabel.toLowerCase()}!` 
-                : `¡No tienes tareas pendientes para ${dayLabel.toLowerCase()}!`}
+                ? `¡Te quedan ${selectedDayPendingCount} tareas pendientes en el ${dayLabel.toLowerCase()}!` 
+                : `¡No tienes tareas pendientes en el ${dayLabel.toLowerCase()}!`}
             </Text>
 
-            {/* BURBUJAS */}
             <View style={styles.bubblesRow}>
               {[
                 { key: 'todo', label: 'Por hacer', count: selectedDayPendingCount },
@@ -493,7 +611,6 @@ export default function HomeScreen() {
               })}
             </View>
 
-            {/* PESTAÑAS */}
             <View style={styles.tabsContainer}>
               {[
                 { key: 'todo', label: 'Por hacer' },
@@ -515,7 +632,6 @@ export default function HomeScreen() {
               })}
             </View>
 
-            {/* DÍAS DE LA SEMANA */}
             <View style={styles.daysRow}>
               {weekDays.map((day, index) => {
                 const isSelected =
@@ -541,7 +657,6 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* PRIORIDADES */}
           <Animatable.View animation="fadeIn" duration={250}>
             <PriorityGroup
               priority="alta"
@@ -582,7 +697,6 @@ export default function HomeScreen() {
           </Animatable.View>
         </ScrollView>
 
-        {/* FAB (mantiene diseño original rojo) */}
         <TouchableOpacity activeOpacity={0.9} onPress={openAddTaskModal} style={[styles.fab, { bottom: insets.bottom + 100 }]}>
           <LinearGradient colors={['#ad16ffff', '#ff29e6ff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fabGradient}>
             <Ionicons name="add" size={32} color="#fff" />
@@ -590,7 +704,6 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </SafeAreaView>
 
-      {/* MODAL */}
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={closeModal}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
@@ -632,7 +745,6 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* LISTA */}
             {modalView === 'list' && selectedPriority && (
               <ScrollView style={styles.modalContent}>
                 <Text style={styles.modalDescription}>Selecciona una tarea para ver más detalles</Text>
@@ -650,7 +762,15 @@ export default function HomeScreen() {
                       onPress={() => openTaskDetail(task)}
                       style={[styles.taskListItem, { borderLeftColor: getPriorityColor(selectedPriority) }]}
                     >
-                      <Text style={styles.taskListTitle}>{task.title}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.taskListTitle}>{task.title}</Text>
+                        {isTaskOverdue(task) && (
+                          <View style={styles.overdueWarning}>
+                            <Ionicons name="alert-circle" size={14} color="#ef4444" />
+                            <Text style={styles.overdueText}>¡Vencida!</Text>
+                          </View>
+                        )}
+                      </View>
                       <Text style={styles.taskListDate}>{task.dueDate ?? 'Sin fecha'}</Text>
                     </TouchableOpacity>
                   ))
@@ -658,16 +778,31 @@ export default function HomeScreen() {
               </ScrollView>
             )}
 
-            {/* DETALLE */}
             {modalView === 'detail' && selectedTask && (
               <ScrollView style={styles.modalContent}>
                 <View style={styles.taskDetailContainer}>
+                  {isTaskOverdue(selectedTask) && (
+                    <View style={styles.overdueAlert}>
+                      <Ionicons name="warning" size={24} color="#ef4444" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.overdueAlertTitle}>¡Tarea vencida!</Text>
+                        <Text style={styles.overdueAlertText}>Esta tarea ya pasó su fecha límite</Text>
+                      </View>
+                    </View>
+                  )}
+
                   <View style={styles.taskDetailHeader}>
                     <Text style={styles.taskDetailTitle}>{selectedTask.title}</Text>
-                    <Text style={styles.taskDetailDate}>{selectedTask.dueDate ?? 'Sin fecha'}</Text>
+                    <View>
+                      {selectedTask.startDate && (
+                        <Text style={styles.taskDetailDate}>Inicio: {selectedTask.startDate}</Text>
+                      )}
+                      {selectedTask.dueDate && (
+                        <Text style={styles.taskDetailDate}>Vence: {selectedTask.dueDate}</Text>
+                      )}
+                    </View>
                   </View>
 
-                  {/* Estado (círculo del diseño original) */}
                   <View style={styles.taskDetailStatus}>
                     <View style={[styles.statusCircle, selectedTask.completed && styles.statusCircleCompleted]}>
                       {selectedTask.completed && <Ionicons name="checkmark" size={16} color="#fff" />}
@@ -675,7 +810,6 @@ export default function HomeScreen() {
                     <Text style={styles.statusText}>{selectedTask.completed ? 'Completada' : 'Pendiente'}</Text>
                   </View>
 
-                  {/* Selector de 3 estados (diseño nuevo) */}
                   <View style={{ marginBottom: 20 }}>
                     <Text style={styles.statusSelectorLabel}>Estado de la tarea</Text>
                     <Animated.View style={{ opacity: statusOpacity, transform: [{ scale: statusScale }] }}>
@@ -734,7 +868,6 @@ export default function HomeScreen() {
                     </Animated.View>
                   </View>
 
-                  {/* Prioridad + descripción */}
                   <View style={styles.taskDetailPriority}>
                     <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(selectedTask.priority) }]}>
                       <Text style={styles.priorityBadgeText}>{selectedTask.priority.toUpperCase()}</Text>
@@ -748,7 +881,6 @@ export default function HomeScreen() {
                     </View>
                   )}
 
-                  {/* Acciones */}
                   <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
                     <TouchableOpacity activeOpacity={0.8} onPress={() => openEditTask(selectedTask)} style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}>
                       <LinearGradient colors={['#4f7dff', '#a55cff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingVertical: 14, alignItems: 'center' }}>
@@ -766,7 +898,6 @@ export default function HomeScreen() {
               </ScrollView>
             )}
 
-            {/* AGREGAR */}
             {modalView === 'add' && (
               <ScrollView style={styles.modalContent} contentContainerStyle={{ paddingBottom: 30 }}>
                 <FormFields
@@ -776,10 +907,14 @@ export default function HomeScreen() {
                   setDescription={setNewTaskDescription}
                   priority={newTaskPriority}
                   setPriority={setNewTaskPriority}
-                  date={newTaskDate}
-                  setDate={setNewTaskDate}
-                  showDatePicker={showDatePicker}
-                  setShowDatePicker={setShowDatePicker}
+                  startDate={newTaskStartDate}
+                  setStartDate={setNewTaskStartDate}
+                  dueDate={newTaskDueDate}
+                  setDueDate={setNewTaskDueDate}
+                  showStartDatePicker={showStartDatePicker}
+                  setShowStartDatePicker={setShowStartDatePicker}
+                  showDueDatePicker={showDueDatePicker}
+                  setShowDueDatePicker={setShowDueDatePicker}
                   getPriorityColor={getPriorityColor}
                 />
 
@@ -801,7 +936,6 @@ export default function HomeScreen() {
               </ScrollView>
             )}
 
-            {/* EDITAR */}
             {modalView === 'edit' && (
               <ScrollView style={styles.modalContent} contentContainerStyle={{ paddingBottom: 30 }}>
                 <FormFields
@@ -811,10 +945,14 @@ export default function HomeScreen() {
                   setDescription={setNewTaskDescription}
                   priority={newTaskPriority}
                   setPriority={setNewTaskPriority}
-                  date={newTaskDate}
-                  setDate={setNewTaskDate}
-                  showDatePicker={showDatePicker}
-                  setShowDatePicker={setShowDatePicker}
+                  startDate={newTaskStartDate}
+                  setStartDate={setNewTaskStartDate}
+                  dueDate={newTaskDueDate}
+                  setDueDate={setNewTaskDueDate}
+                  showStartDatePicker={showStartDatePicker}
+                  setShowStartDatePicker={setShowStartDatePicker}
+                  showDueDatePicker={showDueDatePicker}
+                  setShowDueDatePicker={setShowDueDatePicker}
                   getPriorityColor={getPriorityColor}
                 />
 
@@ -834,41 +972,16 @@ export default function HomeScreen() {
         </View>
       </Modal>
 
-      {/* MODAL DE ÉXITO */}
-      <Modal
-        visible={successModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSuccessModalVisible(false)}
-      >
-        <TouchableOpacity 
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={() => setSuccessModalVisible(false)}
-        >
-          <Animatable.View 
-            animation="zoomIn" 
-            duration={300} 
-            style={styles.successModal}
-            onStartShouldSetResponder={() => true}
-          >
+      <Modal visible={successModalVisible} transparent animationType="fade" onRequestClose={() => setSuccessModalVisible(false)}>
+        <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setSuccessModalVisible(false)}>
+          <Animatable.View animation="zoomIn" duration={300} style={styles.successModal} onStartShouldSetResponder={() => true}>
             <View style={styles.successHeader}>
               <Ionicons name="checkmark-circle" size={64} color="#10b981" />
             </View>
             <Text style={styles.successTitle}>{successMessage}</Text>
-            <Text style={styles.successDescription}>
-              Los cambios se han guardado exitosamente.
-            </Text>
-            <TouchableOpacity
-              style={styles.successButton}
-              onPress={() => setSuccessModalVisible(false)}
-            >
-              <LinearGradient
-                colors={['#10b981', '#059669']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.successButtonGradient}
-              >
+            <Text style={styles.successDescription}>Los cambios se han guardado exitosamente.</Text>
+            <TouchableOpacity style={styles.successButton} onPress={() => setSuccessModalVisible(false)}>
+              <LinearGradient colors={['#10b981', '#059669']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.successButtonGradient}>
                 <Text style={styles.successButtonText}>Entendido</Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -876,50 +989,20 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* MODAL DE CONFIRMAR ELIMINACIÓN */}
-      <Modal
-        visible={deleteModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDeleteModalVisible(false)}
-      >
-        <TouchableOpacity 
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={() => setDeleteModalVisible(false)}
-        >
-          <Animatable.View 
-            animation="zoomIn" 
-            duration={300} 
-            style={styles.confirmModal}
-            onStartShouldSetResponder={() => true}
-          >
+      <Modal visible={deleteModalVisible} transparent animationType="fade" onRequestClose={() => setDeleteModalVisible(false)}>
+        <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setDeleteModalVisible(false)}>
+          <Animatable.View animation="zoomIn" duration={300} style={styles.confirmModal} onStartShouldSetResponder={() => true}>
             <View style={styles.confirmHeader}>
               <Ionicons name="warning" size={64} color="#ef4444" />
             </View>
             <Text style={styles.confirmTitle}>¿Eliminar tarea?</Text>
-            <Text style={styles.confirmDescription}>
-              Esta acción no se puede deshacer.
-              {'\n\n'}
-              ¿Estás seguro de que deseas eliminar esta tarea?
-            </Text>
+            <Text style={styles.confirmDescription}>Esta acción no se puede deshacer.{'\n\n'}¿Estás seguro de que deseas eliminar esta tarea?</Text>
             <View style={styles.confirmButtons}>
-              <TouchableOpacity
-                style={styles.confirmButtonCancel}
-                onPress={() => setDeleteModalVisible(false)}
-              >
+              <TouchableOpacity style={styles.confirmButtonCancel} onPress={() => setDeleteModalVisible(false)}>
                 <Text style={styles.confirmButtonCancelText}>Cancelar</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.confirmButtonDelete}
-                onPress={confirmDeleteTask}
-              >
-                <LinearGradient
-                  colors={['#ef4444', '#dc2626']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.confirmButtonGradient}
-                >
+              <TouchableOpacity style={styles.confirmButtonDelete} onPress={confirmDeleteTask}>
+                <LinearGradient colors={['#ef4444', '#dc2626']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.confirmButtonGradient}>
                   <Text style={styles.confirmButtonDeleteText}>Eliminar</Text>
                 </LinearGradient>
               </TouchableOpacity>
@@ -928,41 +1011,16 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* MODAL DE ERROR */}
-      <Modal
-        visible={errorModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setErrorModalVisible(false)}
-      >
-        <TouchableOpacity 
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={() => setErrorModalVisible(false)}
-        >
-          <Animatable.View 
-            animation="zoomIn" 
-            duration={300} 
-            style={styles.successModal}
-            onStartShouldSetResponder={() => true}
-          >
+      <Modal visible={errorModalVisible} transparent animationType="fade" onRequestClose={() => setErrorModalVisible(false)}>
+        <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setErrorModalVisible(false)}>
+          <Animatable.View animation="zoomIn" duration={300} style={styles.successModal} onStartShouldSetResponder={() => true}>
             <View style={styles.successHeader}>
               <Ionicons name="alert-circle" size={64} color="#ef4444" />
             </View>
             <Text style={styles.successTitle}>Error</Text>
-            <Text style={styles.successDescription}>
-              {errorMessage}
-            </Text>
-            <TouchableOpacity
-              style={styles.successButton}
-              onPress={() => setErrorModalVisible(false)}
-            >
-              <LinearGradient
-                colors={['#ef4444', '#dc2626']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.successButtonGradient}
-              >
+            <Text style={styles.successDescription}>{errorMessage}</Text>
+            <TouchableOpacity style={styles.successButton} onPress={() => setErrorModalVisible(false)}>
+              <LinearGradient colors={['#ef4444', '#dc2626']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.successButtonGradient}>
                 <Text style={styles.successButtonText}>Entendido</Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -973,33 +1031,46 @@ export default function HomeScreen() {
   );
 }
 
-// =============================
-// FormFields (reutilizable para add/edit)
-// =============================
 function FormFields({
   title, setTitle,
   description, setDescription,
   priority, setPriority,
-  date, setDate,
-  showDatePicker, setShowDatePicker,
+  startDate, setStartDate,
+  dueDate, setDueDate,
+  showStartDatePicker, setShowStartDatePicker,
+  showDueDatePicker, setShowDueDatePicker,
   getPriorityColor,
 }: {
   title: string; setTitle: (v: string) => void;
   description: string; setDescription: (v: string) => void;
   priority: 'alta' | 'media' | 'baja'; setPriority: (v: 'alta' | 'media' | 'baja') => void;
-  date: Date; setDate: (v: Date) => void;
-  showDatePicker: boolean; setShowDatePicker: (v: boolean) => void;
+  startDate: Date; setStartDate: (v: Date) => void;
+  dueDate: Date; setDueDate: (v: Date) => void;
+  showStartDatePicker: boolean; setShowStartDatePicker: (v: boolean) => void;
+  showDueDatePicker: boolean; setShowDueDatePicker: (v: boolean) => void;
   getPriorityColor: (p: 'alta' | 'media' | 'baja') => string;
 }) {
   const formatearFecha = (fecha: Date) => {
     const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    // 🎯 Mostrar la fecha directamente sin manipulaciones de zona horaria, ya que la Date ya está configurada localmente
     return `${fecha.getDate()} de ${meses[fecha.getMonth()]} ${fecha.getFullYear()}`;
   };
 
-  const onDateChange = (event: any, selectedDate?: Date) => {
-    setShowDatePicker(Platform.OS === 'ios'); // En iOS mantener abierto, en Android cerrar
+  const onStartDateChange = (event: any, selectedDate?: Date) => {
+    setShowStartDatePicker(Platform.OS === 'ios');
     if (selectedDate) {
-      setDate(selectedDate);
+      // 🎯 Ajuste: Al seleccionar una fecha, reajustamos la hora a medianoche (0, 0, 0, 0) local
+      // para evitar que el DatePicker la establezca a una hora que cause problemas en el futuro.
+      const adjustedDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 0, 0, 0, 0);
+      setStartDate(adjustedDate);
+    }
+  };
+
+  const onDueDateChange = (event: any, selectedDate?: Date) => {
+    setShowDueDatePicker(Platform.OS === 'ios');
+    if (selectedDate) {
+      const adjustedDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 0, 0, 0, 0);
+      setDueDate(adjustedDate);
     }
   };
 
@@ -1057,23 +1128,39 @@ function FormFields({
       </View>
 
       <View style={styles.formGroup}>
-        <Text style={styles.formLabel}>Fecha de vencimiento</Text>
-        <TouchableOpacity
-          style={styles.datePickerButton}
-          onPress={() => setShowDatePicker(true)}
-          activeOpacity={0.7}
-        >
+        <Text style={styles.formLabel}>Fecha de inicio</Text>
+        <TouchableOpacity style={styles.datePickerButton} onPress={() => setShowStartDatePicker(true)} activeOpacity={0.7}>
           <Ionicons name="calendar-outline" size={20} color="#64748b" />
-          <Text style={styles.datePickerText}>{formatearFecha(date)}</Text>
+          <Text style={styles.datePickerText}>{formatearFecha(startDate)}</Text>
           <Ionicons name="chevron-down" size={20} color="#64748b" />
         </TouchableOpacity>
 
-        {showDatePicker && (
+        {showStartDatePicker && (
           <DateTimePicker
-            value={date}
+            value={startDate}
             mode="date"
             display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={onDateChange}
+            onChange={onStartDateChange}
+            locale="es-ES"
+            minimumDate={new Date()}
+          />
+        )}
+      </View>
+
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Fecha de vencimiento</Text>
+        <TouchableOpacity style={styles.datePickerButton} onPress={() => setShowDueDatePicker(true)} activeOpacity={0.7}>
+          <Ionicons name="calendar-outline" size={20} color="#64748b" />
+          <Text style={styles.datePickerText}>{formatearFecha(dueDate)}</Text>
+          <Ionicons name="chevron-down" size={20} color="#64748b" />
+        </TouchableOpacity>
+
+        {showDueDatePicker && (
+          <DateTimePicker
+            value={dueDate}
+            mode="date"
+            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+            onChange={onDueDateChange}
             locale="es-ES"
             minimumDate={new Date()}
           />
@@ -1083,9 +1170,6 @@ function FormFields({
   );
 }
 
-// =============================
-// PriorityGroup
-// =============================
 type PGProps = {
   priority: 'alta' | 'media' | 'baja';
   barColor: string;
@@ -1129,8 +1213,18 @@ const PriorityGroup: React.FC<PGProps> = ({ priority, barColor, tasks, collapsed
             <>
               {tasks.map((task) => (
                 <TouchableOpacity key={task.id} activeOpacity={0.8} onPress={() => onTaskPress(task)} style={styles.taskBox}>
-                  <Text style={styles.pgItem}>{task.title}</Text>
-                  {task.dueDate && <Text style={styles.taskDateSmall}>{task.dueDate}</Text>}
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pgItem}>{task.title}</Text>
+                      {isTaskOverdue(task) && (
+                        <View style={styles.overdueWarningSmall}>
+                          <Ionicons name="alert-circle" size={12} color="#ef4444" />
+                          <Text style={styles.overdueTextSmall}>Vencida</Text>
+                        </View>
+                      )}
+                    </View>
+                    {task.dueDate && <Text style={styles.taskDateSmall}>{task.dueDate}</Text>}
+                  </View>
                 </TouchableOpacity>
               ))}
               <TouchableOpacity onPress={onBarPress} style={styles.seeAllButton}>
@@ -1144,105 +1238,507 @@ const PriorityGroup: React.FC<PGProps> = ({ priority, barColor, tasks, collapsed
   );
 };
 
-// =============================
-// Estilos
-// =============================
 const WHITE = '#ffffff';
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-
-  header: { alignItems: 'center', paddingTop: 24, paddingBottom: 10 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingHorizontal: 20 },
-  headerButton: { width: 50, alignItems: 'center' },
-  headerCenter: { flex: 1, alignItems: 'center' },
-  hoy: { color: WHITE, fontSize: 50, fontWeight: '800', textAlign: 'center' },
-  date: { color: WHITE, marginTop: 4, fontSize: 15, opacity: 0.95 },
-  notice: { color: WHITE, marginTop: 6, fontSize: 14, opacity: 0.9 },
-
-  seeAllButton: { alignItems: 'center', paddingVertical: 8, marginTop: 4 },
-  seeAllText: { color: '#3b6cff', fontWeight: '600', fontSize: 14 },
-
-  bubblesRow: { flexDirection: 'row', justifyContent: 'space-between', width: '84%', marginTop: 18 },
-  bubble: { width: 96, height: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
-  bubbleNumber: { fontSize: 22, fontWeight: '800', lineHeight: 24 },
-  bubbleLabel: { fontSize: 12, marginTop: 4, opacity: 0.95 },
-
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
-  modalCard: { width: '90%', maxHeight: '80%', backgroundColor: '#fff', borderRadius: 20, overflow: 'hidden' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16 },
-  backButton: { marginRight: 12 },
-  modalTitle: { color: '#fff', fontSize: 20, fontWeight: '800', flex: 1 },
-  modalContent: { padding: 20 },
-  modalDescription: { color: '#64748b', fontSize: 14, textAlign: 'center', marginBottom: 20 },
-
-  emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
-  emptyStateText: { color: '#94a3b8', fontSize: 15, marginTop: 12 },
-
-  taskListItem: { backgroundColor: '#f8fafc', padding: 16, borderRadius: 12, marginBottom: 12, borderLeftWidth: 4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  taskListTitle: { fontSize: 15, color: '#1e293b', fontWeight: '600', flex: 1, marginRight: 12 },
-  taskListDate: { fontSize: 13, color: '#64748b', fontWeight: '500' },
-
-  taskDetailContainer: { paddingVertical: 10 },
-  taskDetailHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-  taskDetailTitle: { fontSize: 18, fontWeight: '700', color: '#1e293b', flex: 1, marginRight: 12 },
-  taskDetailDate: { fontSize: 14, color: '#64748b', fontWeight: '600' },
-
-  // Estado (diseño original)
-  taskDetailStatus: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, gap: 10 },
-  statusCircle: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#cbd5e1', alignItems: 'center', justifyContent: 'center' },
-  statusCircleCompleted: { backgroundColor: '#10b981', borderColor: '#10b981' },
-  statusText: { fontSize: 14, color: '#475569', fontWeight: '500' },
-
-  // Selector de 3 estados (diseño nuevo)
-  statusSelectorLabel: { fontSize: 14, fontWeight: '700', color: '#334155', marginBottom: 10 },
-  statusSelector: { flexDirection: 'row', gap: 8, backgroundColor: '#f8fafc', padding: 6, borderRadius: 14 },
-  statusOption: { paddingVertical: 12, paddingHorizontal: 8, borderRadius: 10, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  statusOptionActive: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 4, elevation: 4 },
-  statusOptionText: { fontSize: 11, fontWeight: '600', color: '#6b7280' },
-  statusOptionTextActive: { color: '#fff', fontWeight: '700' },
-
-  taskDetailPriority: { marginBottom: 20 },
-  priorityBadge: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
-  priorityBadgeText: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
-  taskDetailDescription: { backgroundColor: '#f8fafc', padding: 16, borderRadius: 12 },
-  descriptionLabel: { fontSize: 13, fontWeight: '700', color: '#64748b', marginBottom: 8 },
-  descriptionText: { fontSize: 14, color: '#334155', lineHeight: 20 },
-
-  tabsContainer: { flexDirection: 'row', marginTop: 18, backgroundColor: WHITE, borderRadius: 24, padding: 4, width: '88%', alignSelf: 'center' },
-  tabsItem: { flex: 1, height: 36, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  tabsSelected: { overflow: 'hidden' },
-  tabsFill: { ...StyleSheet.absoluteFillObject, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  tabsText: { color: '#9aa1ad', fontWeight: '600' },
-  tabsTextActive: { color: WHITE, fontWeight: '700' },
-
-  daysRow: { flexDirection: 'row', justifyContent: 'space-between', width: '88%', alignSelf: 'center', marginTop: 12 },
-  dayPill: { paddingHorizontal: 8, paddingVertical: 8, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', minWidth: 44, borderWidth: 2, borderColor: 'transparent' },
-  dayPillActive: { backgroundColor: WHITE, borderColor: 'transparent' },
-  dayPillToday: { borderWidth: 2, borderColor: WHITE, backgroundColor: 'rgba(255,255,255,0.15)' },
-  dayName: { color: WHITE, fontWeight: '600', fontSize: 12 },
-  dayNumber: { color: WHITE, fontWeight: '700', fontSize: 14, marginTop: 2 },
-  dayTextActive: { color: '#3b6cff' },
-
-  pgWrapper: { marginTop: 18, paddingHorizontal: 16 },
-  pgBar: { height: 48, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2 },
-  pgTitle: { fontWeight: '700', color: 'rgba(0,0,0,0.75)', fontSize: 15 },
-  pgCard: { backgroundColor: WHITE, borderBottomLeftRadius: 16, borderBottomRightRadius: 16, padding: 14, marginTop: 0, shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 16, elevation: 14 },
-  pgItem: { fontSize: 14, lineHeight: 20, color: '#2b2b2b', marginBottom: 4 },
-  taskDateSmall: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  emptyPriorityText: { fontSize: 14, color: '#94a3b8', textAlign: 'center', paddingVertical: 12 },
-  taskBox: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 },
-
-  fab: { position: 'absolute', right: 20, width: 64, height: 64, borderRadius: 32, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 8 },
-  fabGradient: { width: '100%', height: '100%', borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-
-  formContainer: { paddingVertical: 10 },
-  formGroup: { marginBottom: 20 },
-  formLabel: { fontSize: 14, fontWeight: '700', color: '#334155', marginBottom: 8 },
-  formInput: { backgroundColor: '#f8fafc', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: '#1e293b', borderWidth: 1.5, borderColor: '#e2e8f0' },
-  formTextArea: { height: 100, paddingTop: 14 },
-  formHint: { fontSize: 12, color: '#94a3b8', marginTop: 6, fontStyle: 'italic' },
-  
+  safe: {
+    flex: 1
+  },
+  header: {
+    alignItems: 'center',
+    paddingTop: 24,
+    paddingBottom: 10
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 20
+  },
+  headerButton: {
+    width: 50,
+    alignItems: 'center'
+  },
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center'
+  },
+  hoy: {
+    color: WHITE,
+    fontSize: 50,
+    fontWeight: '800',
+    textAlign: 'center'
+  },
+  date: {
+    color: WHITE,
+    marginTop: 4,
+    fontSize: 15,
+    opacity: 0.95
+  },
+  notice: {
+    color: WHITE,
+    marginTop: 6,
+    fontSize: 14,
+    opacity: 0.9
+  },
+  seeAllButton: {
+    alignItems: 'center',
+    paddingVertical: 8,
+    marginTop: 4
+  },
+  seeAllText: {
+    color: '#3b6cff',
+    fontWeight: '600',
+    fontSize: 14
+  },
+  bubblesRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '84%',
+    marginTop: 18
+  },
+  bubble: {
+    width: 96,
+    height: 64,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5
+  },
+  bubbleNumber: {
+    fontSize: 22,
+    fontWeight: '800',
+    lineHeight: 24
+  },
+  bubbleLabel: {
+    fontSize: 12,
+    marginTop: 4,
+    opacity: 0.95
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  modalCard: {
+    width: '90%',
+    maxHeight: '80%',
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    overflow: 'hidden'
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16
+  },
+  backButton: {
+    marginRight: 12
+  },
+  modalTitle: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: '800',
+    flex: 1
+  },
+  modalContent: {
+    padding: 20
+  },
+  modalDescription: {
+    color: '#64748b',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 20
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40
+  },
+  emptyStateText: {
+    color: '#94a3b8',
+    fontSize: 15,
+    marginTop: 12
+  },
+  taskListItem: {
+    backgroundColor: '#f8fafc',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderLeftWidth: 4,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  taskListTitle: {
+    fontSize: 15,
+    color: '#1e293b',
+    fontWeight: '600',
+    flex: 1,
+    marginRight: 12
+  },
+  taskListDate: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '500'
+  },
+  overdueWarning: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4
+  },
+  overdueText: {
+    fontSize: 12,
+    color: '#ef4444',
+    fontWeight: '600'
+  },
+  overdueWarningSmall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 4
+  },
+  overdueTextSmall: {
+    fontSize: 11,
+    color: '#ef4444',
+    fontWeight: '600'
+  },
+  overdueAlert: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#fee2e2',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 20,
+    borderLeftWidth: 4,
+    borderLeftColor: '#ef4444'
+  },
+  overdueAlertTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#991b1b',
+    marginBottom: 2
+  },
+  overdueAlertText: {
+    fontSize: 13,
+    color: '#7f1d1d'
+  },
+  taskDetailContainer: {
+    paddingVertical: 10
+  },
+  taskDetailHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 20
+  },
+  taskDetailTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1e293b',
+    flex: 1,
+    marginRight: 12
+  },
+  taskDetailDate: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '600',
+    marginTop: 2
+  },
+  taskDetailStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+    gap: 10
+  },
+  statusCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  statusCircleCompleted: {
+    backgroundColor: '#10b981',
+    borderColor: '#10b981'
+  },
+  statusText: {
+    fontSize: 14,
+    color: '#475569',
+    fontWeight: '500'
+  },
+  statusSelectorLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 10
+  },
+  statusSelector: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: '#f8fafc',
+    padding: 6,
+    borderRadius: 14
+  },
+  statusOption: {
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4
+  },
+  statusOptionActive: {
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2
+    },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4
+  },
+  statusOptionText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#6b7280'
+  },
+  statusOptionTextActive: {
+    color: '#fff',
+    fontWeight: '700'
+  },
+  taskDetailPriority: {
+    marginBottom: 20
+  },
+  priorityBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8
+  },
+  priorityBadgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5
+  },
+  taskDetailDescription: {
+    backgroundColor: '#f8fafc',
+    padding: 16,
+    borderRadius: 12
+  },
+  descriptionLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748b',
+    marginBottom: 8
+  },
+  descriptionText: {
+    fontSize: 14,
+    color: '#334155',
+    lineHeight: 20
+  },
+  tabsContainer: {
+    flexDirection: 'row',
+    marginTop: 18,
+    backgroundColor: WHITE,
+    borderRadius: 24,
+    padding: 4,
+    width: '88%',
+    alignSelf: 'center'
+  },
+  tabsItem: {
+    flex: 1,
+    height: 36,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  tabsSelected: {
+    overflow: 'hidden'
+  },
+  tabsFill: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  tabsText: {
+    color: '#9aa1ad',
+    fontWeight: '600'
+  },
+  tabsTextActive: {
+    color: WHITE,
+    fontWeight: '700'
+  },
+  daysRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '88%',
+    alignSelf: 'center',
+    marginTop: 12
+  },
+  dayPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.25)',
+    alignItems: 'center',
+    minWidth: 44,
+    borderWidth: 2,
+    borderColor: 'transparent'
+  },
+  dayPillActive: {
+    backgroundColor: WHITE,
+    borderColor: 'transparent'
+  },
+  dayPillToday: {
+    borderWidth: 2,
+    borderColor: WHITE,
+    backgroundColor: 'rgba(255,255,255,0.15)'
+  },
+  dayName: {
+    color: WHITE,
+    fontWeight: '600',
+    fontSize: 12
+  },
+  dayNumber: {
+    color: WHITE,
+    fontWeight: '700',
+    fontSize: 14,
+    marginTop: 2
+  },
+  dayTextActive: {
+    color: '#3b6cff'
+  },
+  pgWrapper: {
+    marginTop: 18,
+    paddingHorizontal: 16
+  },
+  pgBar: {
+    height: 48,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2
+    },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  pgTitle: {
+    fontWeight: '700',
+    color: 'rgba(0,0,0,0.75)',
+    fontSize: 15
+  },
+  pgCard: {
+    backgroundColor: WHITE,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
+    padding: 14,
+    marginTop: 0,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 8
+    },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 14
+  },
+  pgItem: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#2b2b2b',
+    marginBottom: 4
+  },
+  taskDateSmall: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2
+  },
+  emptyPriorityText: {
+    fontSize: 14,
+    color: '#94a3b8',
+    textAlign: 'center',
+    paddingVertical: 12
+  },
+  taskBox: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3
+  },
+  fab: {
+    position: 'absolute',
+    right: 20,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8
+  },
+  fabGradient: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  formContainer: {
+    paddingVertical: 10
+  },
+  formGroup: {
+    marginBottom: 20
+  },
+  formLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 8
+  },
+  formInput: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 15,
+    color: '#1e293b',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0'
+  },
+  formTextArea: {
+    height: 100,
+    paddingTop: 14
+  },
   datePickerButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1252,28 +1748,77 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderWidth: 1.5,
     borderColor: '#e2e8f0',
-    gap: 10,
+    gap: 10
   },
   datePickerText: {
     flex: 1,
     fontSize: 15,
     color: '#1e293b',
-    fontWeight: '500',
+    fontWeight: '500'
   },
-  
-  priorityButtonsRow: { flexDirection: 'row', gap: 10 },
-  priorityButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, backgroundColor: '#f8fafc', gap: 8 },
-  priorityButtonActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 3 },
-  priorityButtonInactive: { opacity: 0.5, backgroundColor: '#f1f5f9' },
-  priorityDot: { width: 12, height: 12, borderRadius: 6 },
-  priorityButtonText: { fontSize: 13, fontWeight: '600', color: '#64748b' },
-  priorityButtonTextActive: { color: '#1e293b', fontWeight: '700' },
-  saveButton: { marginTop: 10, borderRadius: 16, overflow: 'hidden' },
-  saveButtonDisabled: { opacity: 0.5 },
-  saveButtonGradient: { paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
-  saveButtonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-
-  // Modal de éxito
+  priorityButtonsRow: {
+    flexDirection: 'row',
+    gap: 10
+  },
+  priorityButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 2,
+    backgroundColor: '#f8fafc',
+    gap: 8
+  },
+  priorityButtonActive: {
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3
+  },
+  priorityButtonInactive: {
+    opacity: 0.5,
+    backgroundColor: '#f1f5f9'
+  },
+  priorityDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6
+  },
+  priorityButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748b'
+  },
+  priorityButtonTextActive: {
+    color: '#1e293b',
+    fontWeight: '700'
+  },
+  saveButton: {
+    marginTop: 10,
+    borderRadius: 16,
+    overflow: 'hidden'
+  },
+  saveButtonDisabled: {
+    opacity: 0.5
+  },
+  saveButtonGradient: {
+    paddingVertical: 16,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  saveButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700'
+  },
   successModal: {
     width: '85%',
     backgroundColor: '#fff',
@@ -1281,44 +1826,45 @@ const styles = StyleSheet.create({
     padding: 28,
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
+    shadowOffset: {
+      width: 0,
+      height: 10
+    },
     shadowOpacity: 0.3,
     shadowRadius: 20,
-    elevation: 10,
+    elevation: 10
   },
   successHeader: {
-    marginBottom: 20,
+    marginBottom: 20
   },
   successTitle: {
     fontSize: 22,
     fontWeight: '800',
     color: '#1e293b',
     marginBottom: 12,
-    textAlign: 'center',
+    textAlign: 'center'
   },
   successDescription: {
     fontSize: 15,
     color: '#64748b',
     lineHeight: 22,
     textAlign: 'center',
-    marginBottom: 24,
+    marginBottom: 24
   },
   successButton: {
     width: '100%',
     borderRadius: 12,
-    overflow: 'hidden',
+    overflow: 'hidden'
   },
   successButtonGradient: {
     paddingVertical: 14,
-    alignItems: 'center',
+    alignItems: 'center'
   },
   successButtonText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#fff',
+    color: '#fff'
   },
-
-  // Modal de confirmación (eliminar)
   confirmModal: {
     width: '88%',
     backgroundColor: '#fff',
@@ -1326,33 +1872,36 @@ const styles = StyleSheet.create({
     padding: 28,
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
+    shadowOffset: {
+      width: 0,
+      height: 10
+    },
     shadowOpacity: 0.3,
     shadowRadius: 20,
-    elevation: 10,
+    elevation: 10
   },
   confirmHeader: {
-    marginBottom: 20,
+    marginBottom: 20
   },
   confirmTitle: {
     fontSize: 24,
     fontWeight: '800',
     color: '#1e293b',
     marginBottom: 12,
-    textAlign: 'center',
+    textAlign: 'center'
   },
   confirmDescription: {
     fontSize: 15,
     color: '#64748b',
     lineHeight: 22,
     textAlign: 'center',
-    marginBottom: 28,
+    marginBottom: 28
   },
   confirmButtons: {
     flexDirection: 'row',
     gap: 12,
     width: '100%',
-    marginBottom: 4,
+    marginBottom: 4
   },
   confirmButtonCancel: {
     flex: 1,
@@ -1361,25 +1910,25 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#e2e8f0',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#f8fafc'
   },
   confirmButtonCancelText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#64748b',
+    color: '#64748b'
   },
   confirmButtonDelete: {
     flex: 1,
     borderRadius: 12,
-    overflow: 'hidden',
+    overflow: 'hidden'
   },
   confirmButtonGradient: {
     paddingVertical: 14,
-    alignItems: 'center',
+    alignItems: 'center'
   },
   confirmButtonDeleteText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#fff',
+    color: '#fff'
   },
 });

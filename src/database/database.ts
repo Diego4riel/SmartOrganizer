@@ -1,9 +1,9 @@
-// src/database/database.ts (MERGED)
+// src/database/database.ts (MERGED + START_DATE)
 // Combina ambas implementaciones sin perder funcionalidades:
 // - Singleton seguro, lazy init y prevención de carreras (openingPromise)
 // - PRAGMA WAL y foreign_keys
 // - Copia inicial opcional desde assets si la DB no existe (seed)
-// - Esquema moderno `tasks` con columna `status` (pendiente | en_curso | finalizado)
+// - Esquema moderno `tasks` con columna `status` y `start_date`
 // - Migración automática desde el esquema antiguo `tareas` (español)
 // - CRUD completo (crear/leer/actualizar/eliminar, cambiar estado, setCompletada)
 // - Utilidades de fecha (parse robusto "15 Oct" / "15 octubre" → YYYY-MM-DD)
@@ -23,7 +23,7 @@ let schemaReady = false; // asegura crear tablas/migraciones solo una vez por se
 let openingPromise: Promise<void> | null = null; // evita carreras en ensureDatabaseLoaded
 
 // ===============================
-// 🔑 Abrir DB (Sync) + PRAGMAs
+// 🔒 Abrir DB (Sync) + PRAGMAs
 // ===============================
 function openDbSync(): SQLite.SQLiteDatabase {
   if (!db) {
@@ -41,12 +41,13 @@ function ensureSchemaAndMigrations() {
   const d = openDbSync();
   if (schemaReady) return;
 
-  // Tabla moderna
+  // Tabla moderna con start_date
   d.runSync(`CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     description TEXT,
     priority TEXT NOT NULL CHECK (priority IN ('alta','media','baja')),
+    start_date TEXT NULL,
     due_date TEXT NULL,
     completed INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado'))
@@ -54,8 +55,12 @@ function ensureSchemaAndMigrations() {
 
   // Asegurar columna status (migraciones antiguas que no la tuvieran)
   try {
-    // Si ya existe, lanzará error → ignoramos
     d.runSync(`ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado'));`);
+  } catch {}
+
+  // Asegurar columna start_date
+  try {
+    d.runSync(`ALTER TABLE tasks ADD COLUMN start_date TEXT NULL;`);
   } catch {}
 
   // Migración desde tabla antigua `tareas` (si existía)
@@ -72,7 +77,7 @@ function ensureSchemaAndMigrations() {
       const tasksCount = d.getFirstSync<{ c: number }>(`SELECT COUNT(*) as c FROM tasks;`)?.c ?? 0;
       if (tasksCount === 0) {
         try {
-          d.runSync(`INSERT INTO tasks (title, description, priority, due_date, completed, status)
+          d.runSync(`INSERT INTO tasks (title, description, priority, due_date, completed, status, start_date)
             SELECT 
               COALESCE(titulo, ''),
               COALESCE(descripcion, ''),
@@ -80,7 +85,8 @@ function ensureSchemaAndMigrations() {
                 WHEN 'alta' THEN 'alta' WHEN 'media' THEN 'media' ELSE 'baja' END,
               fechavencimiento,
               CASE WHEN terminada = 1 THEN 1 ELSE 0 END,
-              CASE WHEN terminada = 1 THEN 'finalizado' ELSE 'pendiente' END
+              CASE WHEN terminada = 1 THEN 'finalizado' ELSE 'pendiente' END,
+              NULL
             FROM tareas;`);
         } catch {}
       }
@@ -149,8 +155,9 @@ export type DBTaskRow = {
   title: string;
   description: string | null;
   priority: 'alta' | 'media' | 'baja';
-  due_date: string | null;   // YYYY-MM-DD
-  completed: number;         // 0/1
+  start_date: string | null;   // YYYY-MM-DD
+  due_date: string | null;      // YYYY-MM-DD
+  completed: number;            // 0/1
   status: 'pendiente' | 'en_curso' | 'finalizado';
 };
 
@@ -159,6 +166,7 @@ export type UITask = {
   title: string;
   description?: string;
   priority: 'alta' | 'media' | 'baja';
+  startDate?: string | null;
   dueDate?: string | null;
   completed?: boolean;
   status?: 'pendiente' | 'en_curso' | 'finalizado';
@@ -170,6 +178,7 @@ export function convertirTareaDBaTask(row: DBTaskRow): UITask {
     title: row.title,
     description: row.description ?? undefined,
     priority: row.priority,
+    startDate: row.start_date,
     dueDate: row.due_date,
     completed: row.completed === 1,
     status: row.status,
@@ -236,13 +245,14 @@ export function crearTarea(
   title: string,
   description: string,
   priority: 'alta' | 'media' | 'baja',
+  startDate: string | null,
   dueDate: string | null
 ): boolean {
   const d = getDB();
   d.runSync(
-    `INSERT INTO tasks (title, description, priority, due_date, completed, status)
-     VALUES (?, ?, ?, ?, 0, 'pendiente');`,
-    [String(title ?? '').trim(), String(description ?? ''), priority, dueDate]
+    `INSERT INTO tasks (title, description, priority, start_date, due_date, completed, status)
+     VALUES (?, ?, ?, ?, ?, 0, 'pendiente');`,
+    [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate]
   );
   return true;
 }
@@ -250,7 +260,7 @@ export function crearTarea(
 export function obtenerTodasLasTareas(): DBTaskRow[] {
   const d = getDB();
   return d.getAllSync<DBTaskRow>(
-    `SELECT id, title, description, priority, due_date, completed, status
+    `SELECT id, title, description, priority, start_date, due_date, completed, status
      FROM tasks
      ORDER BY id DESC;`
   );
@@ -261,12 +271,13 @@ export function actualizarTarea(
   title: string,
   description: string,
   priority: 'alta' | 'media' | 'baja',
+  startDate: string | null,
   dueDate: string | null
 ): boolean {
   const d = getDB();
   d.runSync(
-    `UPDATE tasks SET title = ?, description = ?, priority = ?, due_date = ? WHERE id = ?;`,
-    [String(title ?? '').trim(), String(description ?? ''), priority, dueDate, id]
+    `UPDATE tasks SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ? WHERE id = ?;`,
+    [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate, id]
   );
   return true;
 }
@@ -295,7 +306,7 @@ export function cambiarEstadoTarea(
   status: 'pendiente' | 'en_curso' | 'finalizado'
 ): boolean {
   const d = getDB();
-  const completed = status === 'finalizado' ? 1 : 0;
+  const completed = status === 'finalizado' ? 1 : 0; 
   d.runSync(`UPDATE tasks SET status = ?, completed = ? WHERE id = ?;`, [status, completed, id]);
   return true;
 }
@@ -304,7 +315,7 @@ export function cambiarEstadoTarea(
 export function obtenerTareasPorPrioridad(priority: 'alta' | 'media' | 'baja'): DBTaskRow[] {
   const d = getDB();
   return d.getAllSync<DBTaskRow>(
-    `SELECT id, title, description, priority, due_date, completed, status
+    `SELECT id, title, description, priority, start_date, due_date, completed, status
      FROM tasks WHERE priority = ?
      ORDER BY due_date IS NULL, due_date ASC, id DESC;`,
     [priority]
@@ -313,12 +324,18 @@ export function obtenerTareasPorPrioridad(priority: 'alta' | 'media' | 'baja'): 
 
 export function obtenerTareasPorFecha(dia: number, mesCeroBased: number, año: number): DBTaskRow[] {
   const d = getDB();
-  const fecha = `${año}-${String(mesCeroBased + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  // Formato YYYY-MM-DD para la fecha seleccionada
+  const fechaSeleccionada = `${año}-${String(mesCeroBased + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  
   return d.getAllSync<DBTaskRow>(
-    `SELECT id, title, description, priority, due_date, completed, status
-     FROM tasks WHERE due_date = ?
+    `SELECT id, title, description, priority, start_date, due_date, completed, status
+     FROM tasks 
+     WHERE 
+       (start_date IS NULL AND due_date IS NULL) OR
+       (start_date IS NOT NULL AND start_date <= ? AND (due_date IS NULL OR due_date >= ?)) OR
+       (start_date IS NULL AND due_date = ?)
      ORDER BY priority DESC, id DESC;`,
-    [fecha]
+    [fechaSeleccionada, fechaSeleccionada, fechaSeleccionada] // Pasamos la fecha 3 veces como parámetro
   );
 }
 
