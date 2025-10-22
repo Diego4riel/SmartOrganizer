@@ -40,8 +40,13 @@ type Task = {
   dueDate?: string | null;
   completed?: boolean;
   status?: 'pendiente' | 'en_curso' | 'finalizado';
+  estimatedTime?: number; 
+  effort?: 'rapida' | 'media' | 'larga';
 };
 
+// ==========================================================
+// 🎯 CORRECCIÓN FECHAS: Función para formatear fechas localmente (sin desfase UTC)
+// ==========================================================
 function formatDateForDatabase(date: Date): string {
   const y = date.getFullYear();
   const m = date.getMonth() + 1;
@@ -50,12 +55,12 @@ function formatDateForDatabase(date: Date): string {
 }
 // ==========================================================
 
-
 function getTaskCategoryByDate(task: Task, selectedDateStr: string): 'todo' | 'progress' | 'done' | null {
   // 1. Prioridad máxima: el estado manual
   if (task.status === 'finalizado' || task.completed) {
     return 'done';
   }
+  
   if (task.status === 'pendiente') {
     return 'todo';
   }
@@ -68,27 +73,22 @@ function getTaskCategoryByDate(task: Task, selectedDateStr: string): 'todo' | 'p
   const start = task.startDate;
   const end = task.dueDate;
 
-  // Si tiene rango de fechas y la fecha seleccionada está entre ellas, es 'En curso' (progress)
   if (start && end && today >= start && today <= end) {
     return 'progress';
   }
   
-  // Si solo tiene fecha de vencimiento y es hoy o ya pasó, es 'En curso' (progress)
   if (!start && end && today >= end) {
       return 'progress';
   }
 
-  // Si tiene fecha de inicio y ya la alcanzó, es 'En curso' (progress)
   if (start && today >= start) {
       return 'progress';
   }
 
-  // Si tiene fechas pero la fecha seleccionada es ANTERIOR al inicio, es 'Por hacer' (todo)
   if (start && today < start) {
     return 'todo';
   }
 
-  // Si no tiene fechas, o ninguna de las anteriores se cumplió, va a 'progress' (que cubre las tareas sin fecha o que han comenzado pero no finalizado)
   if (!start && !end) {
     return 'progress'; 
   }
@@ -99,33 +99,25 @@ function getTaskCategoryByDate(task: Task, selectedDateStr: string): 'todo' | 'p
 function isTaskVisibleOnDate(task: Task, selectedDateStr: string): boolean {
   const today = selectedDateStr;
   
-  // Si no tiene fechas, siempre es visible
   if (!task.startDate && !task.dueDate) {
     return true;
   }
 
-  // Compara como fechas YYYY-MM-DD
   const start = task.startDate;
   const end = task.dueDate;
 
-  // 1. Tarea con rango (Start y End)
   if (start && end) {
     return today >= start && today <= end;
   }
 
-  // 2. Tarea con solo Fecha de Inicio
-  // Será visible desde la fecha de inicio en adelante
   if (start && !end) {
     return today >= start;
   }
   
-  // 3. Tarea con solo Fecha de Vencimiento
-  // Será visible solo el día de la fecha de vencimiento (comportamiento original para DueDate solo)
   if (end && !start) {
     return today === end;
   }
   
-  // En caso de que haya pasado un filtro anterior (debería ser true por el primer if)
   return false;
 }
 
@@ -138,7 +130,7 @@ function isTaskOverdue(task: Task): boolean {
     return false;
   }
   
-  const today = formatDateForDatabase(new Date()); // Usar la función local
+  const today = formatDateForDatabase(new Date()); 
   return today > task.dueDate;
 }
 
@@ -164,6 +156,11 @@ export default function HomeScreen() {
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDescription, setNewTaskDescription] = useState('');
   const [newTaskPriority, setNewTaskPriority] = useState<'alta' | 'media' | 'baja'>('media');
+  
+  // 🎯 Estado temporal para EstimatedTime: Usamos string para permitir el borrado
+  const [newTaskEstimatedTimeStr, setNewTaskEstimatedTimeStr] = useState<string>('30');
+  const [newTaskEffort, setNewTaskEffort] = useState<'rapida' | 'media' | 'larga'>('media');
+
   const [newTaskStartDate, setNewTaskStartDate] = useState<Date>(new Date());
   const [newTaskDueDate, setNewTaskDueDate] = useState<Date>(new Date());
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
@@ -188,7 +185,6 @@ export default function HomeScreen() {
       );
       setSound(newSound);
       
-      // Descargar el sonido después de reproducirlo
       newSound.setOnPlaybackStatusUpdate((status) => {
         if (status.isLoaded && status.didJustFinish) {
           newSound.unloadAsync();
@@ -280,7 +276,6 @@ export default function HomeScreen() {
   );
 
   const { selectedDayPendingCount, selectedDayInProgressCount, selectedDayDoneCount } = useMemo(() => {
-    // Usar formatDateForDatabase para la fecha seleccionada para evitar desfase en el filtro
     const selectedDateStr = formatDateForDatabase(selectedDate);
     const visibleTasks = allTasks.filter((t) => isTaskVisibleOnDate(t, selectedDateStr));
     
@@ -346,6 +341,11 @@ export default function HomeScreen() {
     setNewTaskTitle('');
     setNewTaskDescription('');
     setNewTaskPriority('media');
+    
+    // 🎯 Reiniciar estados nuevos
+    setNewTaskEstimatedTimeStr('30');
+    setNewTaskEffort('media');
+
     setNewTaskStartDate(new Date());
     setNewTaskDueDate(new Date());
     setModalView('add');
@@ -358,9 +358,11 @@ export default function HomeScreen() {
     setNewTaskDescription(task.description ?? '');
     setNewTaskPriority(task.priority);
     
-    // Al abrir para edición, si la fecha existe, usa esa fecha.
+    // 🎯 Cargar valores de la tarea para edición (estimatedTime como string)
+    setNewTaskEstimatedTimeStr(task.estimatedTime ? String(task.estimatedTime) : '30');
+    setNewTaskEffort((task.effort as 'rapida' | 'media' | 'larga') ?? 'media');
+
     if (task.startDate) {
-      // Necesitamos una nueva instancia de Date para manipular la fecha sin hora
       const [y, m, d] = task.startDate.split('-').map(Number);
       setNewTaskStartDate(new Date(y, m - 1, d)); 
     } else {
@@ -402,6 +404,12 @@ export default function HomeScreen() {
     setErrorMessage(message);
     setErrorModalVisible(true);
   };
+  
+  // 🎯 Función para obtener el valor numérico del tiempo estimado (o el defecto si está vacío)
+  const getNumericEstimatedTime = (timeStr: string): number => {
+      const num = parseInt(timeStr.replace(/[^0-9]/g, ''));
+      return isNaN(num) || num <= 0 ? 30 : num;
+  };
 
   const handleSaveNewTask = () => {
     if (!dbReady) {
@@ -410,16 +418,18 @@ export default function HomeScreen() {
     }
 
     try {
-      // 🎯 CORRECCIÓN: Usar la función de formato local
       const startDateDB = formatDateForDatabase(newTaskStartDate);
       const dueDateDB = formatDateForDatabase(newTaskDueDate);
+      const estimatedTimeNum = getNumericEstimatedTime(newTaskEstimatedTimeStr); // 🎯 Usar la función de conversión
 
       const created = crearTarea(
         newTaskTitle.trim(),
         newTaskDescription.trim() || '',
         newTaskPriority,
         startDateDB,
-        dueDateDB
+        dueDateDB,
+        estimatedTimeNum, // 🎯 AÑADIDO
+        newTaskEffort // 🎯 AÑADIDO
       );
 
       if (created) {
@@ -441,9 +451,9 @@ export default function HomeScreen() {
     if (!selectedTask) return;
 
     try {
-      // 🎯 CORRECCIÓN: Usar la función de formato local
       const startDateDB = formatDateForDatabase(newTaskStartDate);
       const dueDateDB = formatDateForDatabase(newTaskDueDate);
+      const estimatedTimeNum = getNumericEstimatedTime(newTaskEstimatedTimeStr); // 🎯 Usar la función de conversión
 
       const ok = actualizarTarea(
         Number(selectedTask.id),
@@ -451,7 +461,9 @@ export default function HomeScreen() {
         newTaskDescription.trim(),
         newTaskPriority,
         startDateDB,
-        dueDateDB
+        dueDateDB,
+        estimatedTimeNum, // 🎯 AÑADIDO
+        newTaskEffort // 🎯 AÑADIDO
       );
 
       if (ok) {
@@ -530,8 +542,6 @@ const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'fina
         Animated.spring(statusScale, { toValue: 1, friction: 4, tension: 50, useNativeDriver: true }),
       ]).start(() => {
         setStatusAnimating(false);
-        
-        // Mantener SOLO exportarBaseDeDatos() y ELIMINAR cargarTareas()
         exportarBaseDeDatos(); 
       });
     }, 10);
@@ -874,6 +884,18 @@ const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'fina
                     </View>
                   </View>
 
+                  {/* 🎯 Mostrar detalles de Tiempo y Esfuerzo en el detalle de tarea */}
+                  <View style={styles.taskDetailDescription}>
+                    <Text style={styles.descriptionLabel}>Detalles de la tarea:</Text>
+                    <Text style={styles.descriptionText}>
+                      Tiempo estimado: {selectedTask.estimatedTime ?? 30} minutos
+                    </Text>
+                    <Text style={styles.descriptionText}>
+                      Nivel de Esfuerzo: {selectedTask.effort ?? 'media'}
+                    </Text>
+                  </View>
+                  {/* FIN detalles de Tiempo y Esfuerzo */}
+
                   {selectedTask.description && (
                     <View style={styles.taskDetailDescription}>
                       <Text style={styles.descriptionLabel}>Descripción:</Text>
@@ -916,6 +938,10 @@ const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'fina
                   showDueDatePicker={showDueDatePicker}
                   setShowDueDatePicker={setShowDueDatePicker}
                   getPriorityColor={getPriorityColor}
+                  estimatedTimeStr={newTaskEstimatedTimeStr} // 🎯 PASAR STRING
+                  setEstimatedTimeStr={setNewTaskEstimatedTimeStr} // 🎯 PASAR STRING
+                  effort={newTaskEffort} 
+                  setEffort={setNewTaskEffort} 
                 />
 
                 <TouchableOpacity
@@ -954,6 +980,10 @@ const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'fina
                   showDueDatePicker={showDueDatePicker}
                   setShowDueDatePicker={setShowDueDatePicker}
                   getPriorityColor={getPriorityColor}
+                  estimatedTimeStr={newTaskEstimatedTimeStr} // 🎯 PASAR STRING
+                  setEstimatedTimeStr={setNewTaskEstimatedTimeStr} // 🎯 PASAR STRING
+                  effort={newTaskEffort} 
+                  setEffort={setNewTaskEffort} 
                 />
 
                 <TouchableOpacity
@@ -1031,6 +1061,7 @@ const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'fina
   );
 }
 
+// 🎯 COMPONENTE FormFields ACTUALIZADO PARA ACEPTAR Y MANEJAR STRING
 function FormFields({
   title, setTitle,
   description, setDescription,
@@ -1040,6 +1071,8 @@ function FormFields({
   showStartDatePicker, setShowStartDatePicker,
   showDueDatePicker, setShowDueDatePicker,
   getPriorityColor,
+  estimatedTimeStr, setEstimatedTimeStr, // 🎯 NUEVO: Acepta y establece string
+  effort, setEffort, 
 }: {
   title: string; setTitle: (v: string) => void;
   description: string; setDescription: (v: string) => void;
@@ -1049,18 +1082,17 @@ function FormFields({
   showStartDatePicker: boolean; setShowStartDatePicker: (v: boolean) => void;
   showDueDatePicker: boolean; setShowDueDatePicker: (v: boolean) => void;
   getPriorityColor: (p: 'alta' | 'media' | 'baja') => string;
+  estimatedTimeStr: string; setEstimatedTimeStr: (v: string) => void; // 🎯 NUEVO
+  effort: 'rapida' | 'media' | 'larga'; setEffort: (v: 'rapida' | 'media' | 'larga') => void; 
 }) {
   const formatearFecha = (fecha: Date) => {
     const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    // 🎯 Mostrar la fecha directamente sin manipulaciones de zona horaria, ya que la Date ya está configurada localmente
     return `${fecha.getDate()} de ${meses[fecha.getMonth()]} ${fecha.getFullYear()}`;
   };
 
   const onStartDateChange = (event: any, selectedDate?: Date) => {
     setShowStartDatePicker(Platform.OS === 'ios');
     if (selectedDate) {
-      // 🎯 Ajuste: Al seleccionar una fecha, reajustamos la hora a medianoche (0, 0, 0, 0) local
-      // para evitar que el DatePicker la establezca a una hora que cause problemas en el futuro.
       const adjustedDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 0, 0, 0, 0);
       setStartDate(adjustedDate);
     }
@@ -1073,7 +1105,7 @@ function FormFields({
       setDueDate(adjustedDate);
     }
   };
-
+  
   return (
     <View style={styles.formContainer}>
       <View style={styles.formGroup}>
@@ -1101,6 +1133,45 @@ function FormFields({
           textAlignVertical="top"
           maxLength={200}
         />
+      </View>
+      
+      {/* 🎯 CAMPO: Tiempo Estimado (Corregido el manejo de texto) */}
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Tiempo estimado (min)</Text>
+        <TextInput
+          style={styles.formInput}
+          placeholder="Ej: 30"
+          placeholderTextColor="#94a3b8"
+          value={estimatedTimeStr} // 🎯 Usar el estado string
+          onChangeText={(text) => {
+            // Solo permitir números, pero permitir que esté vacío temporalmente
+            setEstimatedTimeStr(text.replace(/[^0-9]/g, ''));
+          }}
+          keyboardType="numeric"
+          maxLength={3}
+        />
+      </View>
+      
+      {/* 🎯 CAMPO: Esfuerzo */}
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Esfuerzo/Duración</Text>
+        <View style={styles.effortButtonsRow}>
+          {(['rapida', 'media', 'larga'] as const).map((e) => (
+            <TouchableOpacity
+              key={e}
+              activeOpacity={0.8}
+              onPress={() => setEffort(e)}
+              style={[
+                styles.effortButton, 
+                effort === e && styles.effortButtonActive, 
+              ]}
+            >
+              <Text style={[styles.effortButtonText, effort === e && { color: '#fff' }]}>
+                {e.charAt(0).toUpperCase() + e.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
       <View style={styles.formGroup}>
@@ -1533,7 +1604,8 @@ const styles = StyleSheet.create({
   taskDetailDescription: {
     backgroundColor: '#f8fafc',
     padding: 16,
-    borderRadius: 12
+    borderRadius: 12,
+    marginBottom: 12, 
   },
   descriptionLabel: {
     fontSize: 13,
@@ -1760,6 +1832,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10
   },
+  effortButtonsRow: { 
+    flexDirection: 'row',
+    gap: 10
+  },
   priorityButton: {
     flex: 1,
     flexDirection: 'row',
@@ -1800,6 +1876,30 @@ const styles = StyleSheet.create({
   priorityButtonTextActive: {
     color: '#1e293b',
     fontWeight: '700'
+  },
+  effortButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  effortButtonActive: {
+    backgroundColor: '#4f7dff', 
+    borderColor: '#4f7dff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  effortButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748b',
   },
   saveButton: {
     marginTop: 10,

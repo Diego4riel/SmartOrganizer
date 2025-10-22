@@ -50,7 +50,9 @@ function ensureSchemaAndMigrations() {
     start_date TEXT NULL,
     due_date TEXT NULL,
     completed INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado'))
+    status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado')),
+    estimated_time INTEGER NULL,
+    effort TEXT NULL CHECK (effort IN ('rapida','media','larga'))
   );`);
 
   // Asegurar columna status (migraciones antiguas que no la tuvieran)
@@ -61,6 +63,12 @@ function ensureSchemaAndMigrations() {
   // Asegurar columna start_date
   try {
     d.runSync(`ALTER TABLE tasks ADD COLUMN start_date TEXT NULL;`);
+  } catch {}
+  try {
+    d.runSync(`ALTER TABLE tasks ADD COLUMN estimated_time INTEGER NULL;`);
+  } catch {}
+  try {
+    d.runSync(`ALTER TABLE tasks ADD COLUMN effort TEXT NULL CHECK (effort IN ('rapida','media','larga'));`);
   } catch {}
 
   // Migración desde tabla antigua `tareas` (si existía)
@@ -159,6 +167,8 @@ export type DBTaskRow = {
   due_date: string | null;      // YYYY-MM-DD
   completed: number;            // 0/1
   status: 'pendiente' | 'en_curso' | 'finalizado';
+  estimated_time: number | null;
+  effort: 'rapida' | 'media' | 'larga' | null;
 };
 
 export type UITask = {
@@ -170,6 +180,8 @@ export type UITask = {
   dueDate?: string | null;
   completed?: boolean;
   status?: 'pendiente' | 'en_curso' | 'finalizado';
+  estimatedTime?: number;
+  effort?: 'rapida' | 'media' | 'larga';
 };
 
 export function convertirTareaDBaTask(row: DBTaskRow): UITask {
@@ -182,6 +194,8 @@ export function convertirTareaDBaTask(row: DBTaskRow): UITask {
     dueDate: row.due_date,
     completed: row.completed === 1,
     status: row.status,
+    estimatedTime: row.estimated_time ?? undefined, // 🎯 Mapeo
+    effort: row.effort ?? undefined
   };
 }
 
@@ -246,23 +260,26 @@ export function crearTarea(
   description: string,
   priority: 'alta' | 'media' | 'baja',
   startDate: string | null,
-  dueDate: string | null
+  dueDate: string | null,
+  estimatedTime: number | null, 
+  effort: 'rapida' | 'media' | 'larga' | null 
 ): boolean {
   const d = getDB();
   d.runSync(
-    `INSERT INTO tasks (title, description, priority, start_date, due_date, completed, status)
-     VALUES (?, ?, ?, ?, ?, 0, 'pendiente');`,
-    [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate]
+    `INSERT INTO tasks (title, description, priority, start_date, due_date, completed, status, estimated_time, effort)
+      VALUES (?, ?, ?, ?, ?, 0, 'pendiente', ?, ?);`, // 🎯 Campos y placeholders agregados
+    [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate, estimatedTime, effort]
   );
   return true;
 }
 
 export function obtenerTodasLasTareas(): DBTaskRow[] {
   const d = getDB();
+  // 🎯 Asegurar que las nuevas columnas se seleccionan
   return d.getAllSync<DBTaskRow>(
-    `SELECT id, title, description, priority, start_date, due_date, completed, status
-     FROM tasks
-     ORDER BY id DESC;`
+    `SELECT id, title, description, priority, start_date, due_date, completed, status, estimated_time, effort
+      FROM tasks
+      ORDER BY id DESC;`
   );
 }
 
@@ -272,12 +289,14 @@ export function actualizarTarea(
   description: string,
   priority: 'alta' | 'media' | 'baja',
   startDate: string | null,
-  dueDate: string | null
+  dueDate: string | null,
+  estimatedTime: number | null, // 🎯 NUEVO
+  effort: 'rapida' | 'media' | 'larga' | null // 🎯 NUEVO
 ): boolean {
   const d = getDB();
   d.runSync(
-    `UPDATE tasks SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ? WHERE id = ?;`,
-    [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate, id]
+    `UPDATE tasks SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ?, estimated_time = ?, effort = ? WHERE id = ?;`, // 🎯 Campos SET agregados
+    [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate, estimatedTime, effort, id]
   );
   return true;
 }

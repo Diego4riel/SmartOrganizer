@@ -21,8 +21,6 @@ type AcceptedRecommendation = {
 
 // Convertir DBTaskRow al formato que espera getSmartRecommendation
 const convertirTareaParaIA = (tareaDB: DBTaskRow): Task => {
-  const dueDate = tareaDB.due_date ? new Date(tareaDB.due_date) : new Date();
-  
   return {
     id: tareaDB.id.toString(),
     title: tareaDB.title,
@@ -30,8 +28,8 @@ const convertirTareaParaIA = (tareaDB: DBTaskRow): Task => {
     dueDate: tareaDB.due_date,
     completed: tareaDB.completed === 1,
     status: tareaDB.status,
-    estimatedTime: 30, // Valor por defecto, puedes ajustarlo según necesites
-    effort: 'media' as const, // Valor por defecto
+    estimatedTime: tareaDB.estimated_time ?? 30, // 🎯 Usa el valor de la DB o 30
+    effort: (tareaDB.effort as 'rapida' | 'media' | 'larga') ?? 'media', // 🎯 Usa el valor de la DB o 'media'
     description: tareaDB.description || undefined,
   };
 };

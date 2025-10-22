@@ -9,8 +9,8 @@ export type Task = {
   dueDate?: string | null;
   completed?: boolean;
   status?: 'pendiente' | 'en_curso' | 'finalizado';
-  estimatedTime?: number; // en minutos
-  effort?: 'rapida' | 'media' | 'larga';
+  estimatedTime?: number; // 🎯 Usado en la lógica
+  effort?: 'rapida' | 'media' | 'larga'; // 🎯 Usado en la lógica
 };
 
 export type RecommendationType = 'task' | 'break' | 'rest';
@@ -23,6 +23,17 @@ export type Recommendation = {
   task?: Task;
   icon: string;
 };
+
+// ==========================================================
+// 🎯 Función auxiliar para obtener la fecha YYYY-MM-DD local (sin desfase UTC)
+// Se utiliza para comparar fechas en la lógica de la IA.
+// ==========================================================
+function getLocalDayString(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 
 /**
  * Sistema de recomendaciones basado en reglas deterministas
@@ -65,10 +76,17 @@ export function getSmartRecommendation(
     }
 
     // Calcular carga de trabajo total para hoy
-    const today = new Date();
-    const todayStr = today.toISOString().slice(0, 10); // YYYY-MM-DD
+    const todayStr = getLocalDayString(); 
     
-    const tasksToday = pendingTasks.filter((task) => task.dueDate === todayStr);
+    // Las tareas que vencen hoy, o que están en curso (sin fecha de vencimiento pasada)
+    const tasksToday = pendingTasks.filter((task) => {
+        const hasDueDateToday = task.dueDate === todayStr;
+        const noDueDate = !task.dueDate;
+        
+        // Si no tiene fecha de vencimiento o si la tiene hoy, la consideramos para la carga de hoy.
+        return hasDueDateToday || noDueDate; 
+    });
+
     const totalMinutesToday = tasksToday.reduce(
       (sum, task) => sum + (task.estimatedTime || 30),
       0
@@ -93,7 +111,7 @@ export function getSmartRecommendation(
       const quickTasks = tasksToday.filter(
         (task) => task.effort === 'rapida' && (task.estimatedTime || 30) <= 20
       );
-     
+      
       if (quickTasks.length === 0) {
         return {
           type: 'break',
@@ -118,8 +136,7 @@ export function getSmartRecommendation(
   }
 
   // REGLA 5: Priorizar tareas según algoritmo de la tesis
-  const today = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = getLocalDayString(); 
   
   const sortedTasks = [...pendingTasks].sort((a, b) => {
     // 1. Priorizar tareas de HOY
@@ -127,14 +144,20 @@ export function getSmartRecommendation(
     const bIsToday = b.dueDate === todayStr ? 1 : 0;
     if (aIsToday !== bIsToday) return bIsToday - aIsToday;
 
-    // 2. Luego por fecha de vencimiento más cercana
+    // 2. Luego por fecha de vencimiento más cercana (solo si tienen fecha)
     if (a.dueDate && b.dueDate) {
       const dateA = new Date(a.dueDate).getTime();
       const dateB = new Date(b.dueDate).getTime();
       if (dateA !== dateB) return dateA - dateB;
+    } else if (a.dueDate && !b.dueDate) {
+        return -1; // 'a' va primero porque tiene fecha
+    } else if (!a.dueDate && b.dueDate) {
+        return 1; // 'b' va primero
     }
 
-    // 3. Priorizar tareas rápidas en horas pico
+
+    // 3. Priorizar tareas rápidas en horas pico (9:00 - 11:00)
+    // 🎯 Utiliza el campo effort real (ya no es un valor por defecto)
     if (currentHour >= 9 && currentHour <= 11) {
       const effortOrder = { rapida: 0, media: 1, larga: 2 };
       const aEffort = effortOrder[a.effort || 'media'];
@@ -149,6 +172,7 @@ export function getSmartRecommendation(
     if (aPrio !== bPrio) return aPrio - bPrio;
 
     // 5. Por tiempo estimado (más cortas primero)
+    // 🎯 Utiliza el campo estimatedTime real
     const aTime = a.estimatedTime || 30;
     const bTime = b.estimatedTime || 30;
     if (aTime !== bTime) return aTime - bTime;
@@ -162,9 +186,9 @@ export function getSmartRecommendation(
   // Generar razón contextual
   let reason = '';
   const isToday = recommendedTask.dueDate === todayStr;
-  const tomorrow = new Date(today);
+  const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = tomorrow.toISOString().slice(0, 10);
+  const tomorrowStr = getLocalDayString(tomorrow);
   const isUrgent = recommendedTask.dueDate === tomorrowStr;
   const isQuick = (recommendedTask.estimatedTime || 30) <= 30;
 
