@@ -11,6 +11,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -41,7 +42,7 @@ type Task = {
   completed?: boolean;
   status?: 'pendiente' | 'en_curso' | 'finalizado';
   estimatedTime?: number; 
-  effort?: 'rapida' | 'media' | 'larga';
+  effort?: 'bajo' | 'medio' | 'alto';
 };
 
 // ==========================================================
@@ -159,12 +160,13 @@ export default function HomeScreen() {
   
   // 🎯 Estado temporal para EstimatedTime: Usamos string para permitir el borrado
   const [newTaskEstimatedTimeStr, setNewTaskEstimatedTimeStr] = useState<string>('30');
-  const [newTaskEffort, setNewTaskEffort] = useState<'rapida' | 'media' | 'larga'>('media');
+  const [newTaskEffort, setNewTaskEffort] = useState<'bajo' | 'medio' | 'alto'>('medio');
 
   const [newTaskStartDate, setNewTaskStartDate] = useState<Date>(new Date());
   const [newTaskDueDate, setNewTaskDueDate] = useState<Date>(new Date());
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showDueDatePicker, setShowDueDatePicker] = useState(false);
+  const [hasStartDate, setHasStartDate] = useState(true); // 🎯 NUEVO: Controla si la fecha de inicio es opcional
 
   const [allTasks, setAllTasks] = useState<Task[]>([]);
   const [taskCounts, setTaskCounts] = useState({ porHacer: 0, enCurso: 0, finalizadas: 0 });
@@ -344,10 +346,11 @@ export default function HomeScreen() {
     
     // 🎯 Reiniciar estados nuevos
     setNewTaskEstimatedTimeStr('30');
-    setNewTaskEffort('media');
+    setNewTaskEffort('medio');
 
     setNewTaskStartDate(new Date());
     setNewTaskDueDate(new Date());
+    setHasStartDate(true); // 🎯 NUEVO: Por defecto tiene fecha de inicio
     setModalView('add');
     setModalVisible(true);
   };
@@ -360,13 +363,16 @@ export default function HomeScreen() {
     
     // 🎯 Cargar valores de la tarea para edición (estimatedTime como string)
     setNewTaskEstimatedTimeStr(task.estimatedTime ? String(task.estimatedTime) : '30');
-    setNewTaskEffort((task.effort as 'rapida' | 'media' | 'larga') ?? 'media');
+    setNewTaskEffort((task.effort as 'bajo' | 'medio' | 'alto') ?? 'medio');
 
+    // 🎯 CAMBIO: Verificar si tiene fecha de inicio
     if (task.startDate) {
       const [y, m, d] = task.startDate.split('-').map(Number);
-      setNewTaskStartDate(new Date(y, m - 1, d)); 
+      setNewTaskStartDate(new Date(y, m - 1, d));
+      setHasStartDate(true); // 🎯 NUEVO
     } else {
       setNewTaskStartDate(new Date());
+      setHasStartDate(false); // 🎯 NUEVO
     }
     
     if (task.dueDate) {
@@ -418,7 +424,7 @@ export default function HomeScreen() {
     }
 
     try {
-      const startDateDB = formatDateForDatabase(newTaskStartDate);
+      const startDateDB = hasStartDate ? formatDateForDatabase(newTaskStartDate) : null; // 🎯 CAMBIO: Opcional
       const dueDateDB = formatDateForDatabase(newTaskDueDate);
       const estimatedTimeNum = getNumericEstimatedTime(newTaskEstimatedTimeStr); // 🎯 Usar la función de conversión
 
@@ -426,7 +432,7 @@ export default function HomeScreen() {
         newTaskTitle.trim(),
         newTaskDescription.trim() || '',
         newTaskPriority,
-        startDateDB,
+        startDateDB, // 🎯 Ahora puede ser null
         dueDateDB,
         estimatedTimeNum, // 🎯 AÑADIDO
         newTaskEffort // 🎯 AÑADIDO
@@ -451,7 +457,7 @@ export default function HomeScreen() {
     if (!selectedTask) return;
 
     try {
-      const startDateDB = formatDateForDatabase(newTaskStartDate);
+      const startDateDB = hasStartDate ? formatDateForDatabase(newTaskStartDate) : null; // 🎯 CAMBIO: Opcional
       const dueDateDB = formatDateForDatabase(newTaskDueDate);
       const estimatedTimeNum = getNumericEstimatedTime(newTaskEstimatedTimeStr); // 🎯 Usar la función de conversión
 
@@ -460,7 +466,7 @@ export default function HomeScreen() {
         newTaskTitle.trim(),
         newTaskDescription.trim(),
         newTaskPriority,
-        startDateDB,
+        startDateDB, // 🎯 Ahora puede ser null
         dueDateDB,
         estimatedTimeNum, // 🎯 AÑADIDO
         newTaskEffort // 🎯 AÑADIDO
@@ -941,7 +947,9 @@ const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'fina
                   estimatedTimeStr={newTaskEstimatedTimeStr} // 🎯 PASAR STRING
                   setEstimatedTimeStr={setNewTaskEstimatedTimeStr} // 🎯 PASAR STRING
                   effort={newTaskEffort} 
-                  setEffort={setNewTaskEffort} 
+                  setEffort={setNewTaskEffort}
+                  hasStartDate={hasStartDate} // 🎯 NUEVO
+                  setHasStartDate={setHasStartDate} // 🎯 NUEVO
                 />
 
                 <TouchableOpacity
@@ -983,7 +991,9 @@ const cambiarEstado = (task: Task, nuevoEstado: 'pendiente' | 'en_curso' | 'fina
                   estimatedTimeStr={newTaskEstimatedTimeStr} // 🎯 PASAR STRING
                   setEstimatedTimeStr={setNewTaskEstimatedTimeStr} // 🎯 PASAR STRING
                   effort={newTaskEffort} 
-                  setEffort={setNewTaskEffort} 
+                  setEffort={setNewTaskEffort}
+                  hasStartDate={hasStartDate} // 🎯 NUEVO
+                  setHasStartDate={setHasStartDate} // 🎯 NUEVO
                 />
 
                 <TouchableOpacity
@@ -1072,7 +1082,8 @@ function FormFields({
   showDueDatePicker, setShowDueDatePicker,
   getPriorityColor,
   estimatedTimeStr, setEstimatedTimeStr, // 🎯 NUEVO: Acepta y establece string
-  effort, setEffort, 
+  effort, setEffort,
+  hasStartDate, setHasStartDate, // 🎯 NUEVO: Control de fecha opcional
 }: {
   title: string; setTitle: (v: string) => void;
   description: string; setDescription: (v: string) => void;
@@ -1083,7 +1094,8 @@ function FormFields({
   showDueDatePicker: boolean; setShowDueDatePicker: (v: boolean) => void;
   getPriorityColor: (p: 'alta' | 'media' | 'baja') => string;
   estimatedTimeStr: string; setEstimatedTimeStr: (v: string) => void; // 🎯 NUEVO
-  effort: 'rapida' | 'media' | 'larga'; setEffort: (v: 'rapida' | 'media' | 'larga') => void; 
+  effort: 'bajo' | 'medio' | 'alto'; setEffort: (v: 'bajo' | 'medio' | 'alto') => void;
+  hasStartDate: boolean; setHasStartDate: (v: boolean) => void; // 🎯 NUEVO
 }) {
   const formatearFecha = (fecha: Date) => {
     const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -1154,9 +1166,9 @@ function FormFields({
       
       {/* 🎯 CAMPO: Esfuerzo */}
       <View style={styles.formGroup}>
-        <Text style={styles.formLabel}>Esfuerzo/Duración</Text>
+        <Text style={styles.formLabel}>Esfuerzo</Text>
         <View style={styles.effortButtonsRow}>
-          {(['rapida', 'media', 'larga'] as const).map((e) => (
+          {(['bajo', 'medio', 'alto'] as const).map((e) => (
             <TouchableOpacity
               key={e}
               activeOpacity={0.8}
@@ -1198,23 +1210,42 @@ function FormFields({
         </View>
       </View>
 
+      {/* 🎯 NUEVO: Fecha de inicio opcional con switch */}
       <View style={styles.formGroup}>
-        <Text style={styles.formLabel}>Fecha de inicio</Text>
-        <TouchableOpacity style={styles.datePickerButton} onPress={() => setShowStartDatePicker(true)} activeOpacity={0.7}>
-          <Ionicons name="calendar-outline" size={20} color="#64748b" />
-          <Text style={styles.datePickerText}>{formatearFecha(startDate)}</Text>
-          <Ionicons name="chevron-down" size={20} color="#64748b" />
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <Text style={styles.formLabel}>Fecha de inicio</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 13, color: hasStartDate ? '#10b981' : '#94a3b8', fontWeight: '600' }}>
+              {hasStartDate ? 'Activa' : 'Sin fecha'}
+            </Text>
+            <Switch
+              value={hasStartDate}
+              onValueChange={setHasStartDate}
+              trackColor={{ false: '#cbd5e1', true: '#86efac' }}
+              thumbColor={hasStartDate ? '#10b981' : '#f1f5f9'}
+            />
+          </View>
+        </View>
+        
+        {hasStartDate && (
+          <>
+            <TouchableOpacity style={styles.datePickerButton} onPress={() => setShowStartDatePicker(true)} activeOpacity={0.7}>
+              <Ionicons name="calendar-outline" size={20} color="#64748b" />
+              <Text style={styles.datePickerText}>{formatearFecha(startDate)}</Text>
+              <Ionicons name="chevron-down" size={20} color="#64748b" />
+            </TouchableOpacity>
 
-        {showStartDatePicker && (
-          <DateTimePicker
-            value={startDate}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={onStartDateChange}
-            locale="es-ES"
-            minimumDate={new Date()}
-          />
+            {showStartDatePicker && (
+              <DateTimePicker
+                value={startDate}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={onStartDateChange}
+                locale="es-ES"
+                minimumDate={new Date()}
+              />
+            )}
+          </>
         )}
       </View>
 

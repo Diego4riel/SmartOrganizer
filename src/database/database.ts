@@ -1,4 +1,4 @@
-// src/database/database.ts (MERGED + START_DATE)
+// src/database/database.ts (ACTUALIZADO - effort: bajo/medio/alto)
 // Combina ambas implementaciones sin perder funcionalidades:
 // - Singleton seguro, lazy init y prevención de carreras (openingPromise)
 // - PRAGMA WAL y foreign_keys
@@ -9,6 +9,7 @@
 // - Utilidades de fecha (parse robusto "15 Oct" / "15 octubre" → YYYY-MM-DD)
 // - Exportación física de la DB
 // - Consultas extra: por prioridad y por fecha, eliminar todas
+// ✅ CAMBIO: effort ahora es 'bajo' | 'medio' | 'alto' (antes era rapida/media/larga)
 
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system';
@@ -41,7 +42,7 @@ function ensureSchemaAndMigrations() {
   const d = openDbSync();
   if (schemaReady) return;
 
-  // Tabla moderna con start_date
+  // Tabla moderna con start_date y effort actualizado
   d.runSync(`CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -52,7 +53,7 @@ function ensureSchemaAndMigrations() {
     completed INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado')),
     estimated_time INTEGER NULL,
-    effort TEXT NULL CHECK (effort IN ('rapida','media','larga'))
+    effort TEXT NULL CHECK (effort IN ('bajo','medio','alto'))
   );`);
 
   // Asegurar columna status (migraciones antiguas que no la tuvieran)
@@ -68,7 +69,14 @@ function ensureSchemaAndMigrations() {
     d.runSync(`ALTER TABLE tasks ADD COLUMN estimated_time INTEGER NULL;`);
   } catch {}
   try {
-    d.runSync(`ALTER TABLE tasks ADD COLUMN effort TEXT NULL CHECK (effort IN ('rapida','media','larga'));`);
+    d.runSync(`ALTER TABLE tasks ADD COLUMN effort TEXT NULL CHECK (effort IN ('bajo','medio','alto'));`);
+  } catch {}
+
+  // ✅ MIGRACIÓN: Convertir valores antiguos (rapida/media/larga) a nuevos (bajo/medio/alto)
+  try {
+    d.runSync(`UPDATE tasks SET effort = 'bajo' WHERE effort = 'rapida';`);
+    d.runSync(`UPDATE tasks SET effort = 'medio' WHERE effort = 'media';`);
+    d.runSync(`UPDATE tasks SET effort = 'alto' WHERE effort = 'larga';`);
   } catch {}
 
   // Migración desde tabla antigua `tareas` (si existía)
@@ -168,7 +176,7 @@ export type DBTaskRow = {
   completed: number;            // 0/1
   status: 'pendiente' | 'en_curso' | 'finalizado';
   estimated_time: number | null;
-  effort: 'rapida' | 'media' | 'larga' | null;
+  effort: 'bajo' | 'medio' | 'alto' | null; // ✅ ACTUALIZADO
 };
 
 export type UITask = {
@@ -181,7 +189,7 @@ export type UITask = {
   completed?: boolean;
   status?: 'pendiente' | 'en_curso' | 'finalizado';
   estimatedTime?: number;
-  effort?: 'rapida' | 'media' | 'larga';
+  effort?: 'bajo' | 'medio' | 'alto'; // ✅ ACTUALIZADO
 };
 
 export function convertirTareaDBaTask(row: DBTaskRow): UITask {
@@ -194,7 +202,7 @@ export function convertirTareaDBaTask(row: DBTaskRow): UITask {
     dueDate: row.due_date,
     completed: row.completed === 1,
     status: row.status,
-    estimatedTime: row.estimated_time ?? undefined, // 🎯 Mapeo
+    estimatedTime: row.estimated_time ?? undefined,
     effort: row.effort ?? undefined
   };
 }
@@ -262,12 +270,12 @@ export function crearTarea(
   startDate: string | null,
   dueDate: string | null,
   estimatedTime: number | null, 
-  effort: 'rapida' | 'media' | 'larga' | null 
+  effort: 'bajo' | 'medio' | 'alto' | null // ✅ ACTUALIZADO
 ): boolean {
   const d = getDB();
   d.runSync(
     `INSERT INTO tasks (title, description, priority, start_date, due_date, completed, status, estimated_time, effort)
-      VALUES (?, ?, ?, ?, ?, 0, 'pendiente', ?, ?);`, // 🎯 Campos y placeholders agregados
+      VALUES (?, ?, ?, ?, ?, 0, 'pendiente', ?, ?);`,
     [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate, estimatedTime, effort]
   );
   return true;
@@ -275,7 +283,6 @@ export function crearTarea(
 
 export function obtenerTodasLasTareas(): DBTaskRow[] {
   const d = getDB();
-  // 🎯 Asegurar que las nuevas columnas se seleccionan
   return d.getAllSync<DBTaskRow>(
     `SELECT id, title, description, priority, start_date, due_date, completed, status, estimated_time, effort
       FROM tasks
@@ -290,12 +297,12 @@ export function actualizarTarea(
   priority: 'alta' | 'media' | 'baja',
   startDate: string | null,
   dueDate: string | null,
-  estimatedTime: number | null, // 🎯 NUEVO
-  effort: 'rapida' | 'media' | 'larga' | null // 🎯 NUEVO
+  estimatedTime: number | null,
+  effort: 'bajo' | 'medio' | 'alto' | null // ✅ ACTUALIZADO
 ): boolean {
   const d = getDB();
   d.runSync(
-    `UPDATE tasks SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ?, estimated_time = ?, effort = ? WHERE id = ?;`, // 🎯 Campos SET agregados
+    `UPDATE tasks SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ?, estimated_time = ?, effort = ? WHERE id = ?;`,
     [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate, estimatedTime, effort, id]
   );
   return true;
@@ -354,7 +361,7 @@ export function obtenerTareasPorFecha(dia: number, mesCeroBased: number, año: n
        (start_date IS NOT NULL AND start_date <= ? AND (due_date IS NULL OR due_date >= ?)) OR
        (start_date IS NULL AND due_date = ?)
      ORDER BY priority DESC, id DESC;`,
-    [fechaSeleccionada, fechaSeleccionada, fechaSeleccionada] // Pasamos la fecha 3 veces como parámetro
+    [fechaSeleccionada, fechaSeleccionada, fechaSeleccionada]
   );
 }
 
