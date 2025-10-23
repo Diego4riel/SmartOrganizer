@@ -27,6 +27,7 @@
     "expo-image": "~3.0.9",
     "expo-linear-gradient": "~15.0.7",
     "expo-linking": "~8.0.8",
+    "expo-notifications": "~0.32.12",
     "expo-router": "~6.0.12",
     "expo-splash-screen": "~31.0.10",
     "expo-sqlite": "~16.0.8",
@@ -52,6 +53,7 @@
     "@types/react": "~19.1.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "expo-module-scripts": "^5.0.7",
     "react-native-codegen": "^0.70.7",
     "tsx": "^4.20.6",
     "typescript": "~5.9.2"

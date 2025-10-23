@@ -1,4 +1,4 @@
-// Este archivo se llama DateContext.tsx y define un contexto para manejar fechas seleccionadas y de calendario en una aplicación React.
+// Este archivo se llama DateContext.tsx y define un contexto para manejar fechas seleccionadas y de calendario enla ción React.
 
 import React, { createContext, ReactNode, useContext, useState } from 'react';
 

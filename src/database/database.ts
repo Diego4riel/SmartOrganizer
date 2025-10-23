@@ -1,15 +1,10 @@
-// src/database/database.ts (ACTUALIZADO - effort: bajo/medio/alto)
-// Combina ambas implementaciones sin perder funcionalidades:
-// - Singleton seguro, lazy init y prevención de carreras (openingPromise)
-// - PRAGMA WAL y foreign_keys
-// - Copia inicial opcional desde assets si la DB no existe (seed)
-// - Esquema moderno `tasks` con columna `status` y `start_date`
-// - Migración automática desde el esquema antiguo `tareas` (español)
-// - CRUD completo (crear/leer/actualizar/eliminar, cambiar estado, setCompletada)
-// - Utilidades de fecha (parse robusto "15 Oct" / "15 octubre" → YYYY-MM-DD)
-// - Exportación física de la DB
-// - Consultas extra: por prioridad y por fecha, eliminar todas
-// ✅ CAMBIO: effort ahora es 'bajo' | 'medio' | 'alto' (antes era rapida/media/larga)
+// src/database/database.ts (ACTUALIZADO con Notificaciones)
+// Versión mejorada que integra el sistema de notificaciones
+// ✅ Al crear una tarea → programa notificación
+// ✅ Al actualizar una tarea → actualiza notificación
+// ✅ Al eliminar una tarea → cancela notificación
+// ✅ Al cambiar estado a finalizado → cancela notificación
+// ✅ Función auxiliar para sincronizar todas las notificaciones
 
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system';
@@ -20,8 +15,8 @@ import * as SQLite from 'expo-sqlite';
 // ===============================
 const DB_NAME = 'smart_organizer.db';
 let db: SQLite.SQLiteDatabase | null = null;
-let schemaReady = false; // asegura crear tablas/migraciones solo una vez por sesión
-let openingPromise: Promise<void> | null = null; // evita carreras en ensureDatabaseLoaded
+let schemaReady = false;
+let openingPromise: Promise<void> | null = null;
 
 // ===============================
 // 🔒 Abrir DB (Sync) + PRAGMAs
@@ -42,7 +37,6 @@ function ensureSchemaAndMigrations() {
   const d = openDbSync();
   if (schemaReady) return;
 
-  // Tabla moderna con start_date y effort actualizado
   d.runSync(`CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -56,12 +50,10 @@ function ensureSchemaAndMigrations() {
     effort TEXT NULL CHECK (effort IN ('bajo','medio','alto'))
   );`);
 
-  // Asegurar columna status (migraciones antiguas que no la tuvieran)
   try {
     d.runSync(`ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','en_curso','finalizado'));`);
   } catch {}
 
-  // Asegurar columna start_date
   try {
     d.runSync(`ALTER TABLE tasks ADD COLUMN start_date TEXT NULL;`);
   } catch {}
@@ -72,14 +64,14 @@ function ensureSchemaAndMigrations() {
     d.runSync(`ALTER TABLE tasks ADD COLUMN effort TEXT NULL CHECK (effort IN ('bajo','medio','alto'));`);
   } catch {}
 
-  // ✅ MIGRACIÓN: Convertir valores antiguos (rapida/media/larga) a nuevos (bajo/medio/alto)
+  // Migración de valores antiguos
   try {
     d.runSync(`UPDATE tasks SET effort = 'bajo' WHERE effort = 'rapida';`);
     d.runSync(`UPDATE tasks SET effort = 'medio' WHERE effort = 'media';`);
     d.runSync(`UPDATE tasks SET effort = 'alto' WHERE effort = 'larga';`);
   } catch {}
 
-  // Migración desde tabla antigua `tareas` (si existía)
+  // Migración desde tabla antigua `tareas`
   try {
     const hasTareas = d.getFirstSync<{ c: number }>(
       `SELECT COUNT(*) as c FROM sqlite_master WHERE type='table' AND name='tareas';`
@@ -89,7 +81,6 @@ function ensureSchemaAndMigrations() {
     )?.c === 1;
 
     if (hasTareas && hasTasks) {
-      // Copiar filas si `tasks` está vacío
       const tasksCount = d.getFirstSync<{ c: number }>(`SELECT COUNT(*) as c FROM tasks;`)?.c ?? 0;
       if (tasksCount === 0) {
         try {
@@ -113,14 +104,13 @@ function ensureSchemaAndMigrations() {
 }
 
 // ===============================
-// 🚀 Carga/seed perezoso y a prueba de carreras
+// 🚀 Carga/seed perezoso
 // ===============================
 export async function ensureDatabaseLoaded(): Promise<void> {
   if (db && schemaReady) return;
   if (openingPromise) return openingPromise;
 
   openingPromise = (async () => {
-    // Asegurar carpeta SQLite/
     const baseDir: string = (FileSystem as any).documentDirectory ?? (FileSystem as any).cacheDirectory ?? '';
     if (!baseDir) { openDbSync(); ensureSchemaAndMigrations(); return; }
 
@@ -132,7 +122,6 @@ export async function ensureDatabaseLoaded(): Promise<void> {
       await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
     }
 
-    // Copia inicial desde assets si el archivo no existe
     const fileInfo = await FileSystem.getInfoAsync(dbPath);
     if (!fileInfo.exists) {
       try {
@@ -141,12 +130,9 @@ export async function ensureDatabaseLoaded(): Promise<void> {
         if (asset.localUri) {
           await FileSystem.copyAsync({ from: asset.localUri, to: dbPath });
         }
-      } catch {
-        // Si no hay asset, seguimos con DB vacía
-      }
+      } catch {}
     }
 
-    // Abrir y preparar esquema
     openDbSync();
     ensureSchemaAndMigrations();
   })();
@@ -159,7 +145,6 @@ export async function ensureDatabaseLoaded(): Promise<void> {
 }
 
 export async function initDatabase(): Promise<void> {
-  // Por compatibilidad con llamadas existentes; idempotente.
   await ensureDatabaseLoaded();
 }
 
@@ -171,12 +156,12 @@ export type DBTaskRow = {
   title: string;
   description: string | null;
   priority: 'alta' | 'media' | 'baja';
-  start_date: string | null;   // YYYY-MM-DD
-  due_date: string | null;      // YYYY-MM-DD
-  completed: number;            // 0/1
+  start_date: string | null;
+  due_date: string | null;
+  completed: number;
   status: 'pendiente' | 'en_curso' | 'finalizado';
   estimated_time: number | null;
-  effort: 'bajo' | 'medio' | 'alto' | null; // ✅ ACTUALIZADO
+  effort: 'bajo' | 'medio' | 'alto' | null;
 };
 
 export type UITask = {
@@ -189,7 +174,7 @@ export type UITask = {
   completed?: boolean;
   status?: 'pendiente' | 'en_curso' | 'finalizado';
   estimatedTime?: number;
-  effort?: 'bajo' | 'medio' | 'alto'; // ✅ ACTUALIZADO
+  effort?: 'bajo' | 'medio' | 'alto';
 };
 
 export function convertirTareaDBaTask(row: DBTaskRow): UITask {
@@ -210,11 +195,9 @@ export function convertirTareaDBaTask(row: DBTaskRow): UITask {
 // ===============================
 // 📅 Fechas
 // ===============================
-// "15 Oct" / "15 octubre" / "15-oct" → "YYYY-10-15"
 export function convertirFechaADB(input: string): string | null {
   if (!input) return null;
   const meses: Record<string, string> = {
-    // abreviaturas y completos, mayúsculas/minúsculas
     'ene': '01', 'enero': '01', 'ene.': '01',
     'feb': '02', 'febrero': '02', 'feb.': '02',
     'mar': '03', 'marzo': '03', 'mar.': '03',
@@ -255,7 +238,7 @@ export function formatearFechaCorta(yyyy_mm_dd: string): string {
 }
 
 // ===============================
-// 🗄️ CRUD (siempre getDB + esquema)
+// 🗄️ CRUD + 🔔 Notificaciones
 // ===============================
 function getDB(): SQLite.SQLiteDatabase {
   if (!db) openDbSync();
@@ -263,6 +246,14 @@ function getDB(): SQLite.SQLiteDatabase {
   return db!;
 }
 
+// Callback para sincronizar notificaciones (será configurado externamente)
+let notificationSyncCallback: ((task: DBTaskRow) => Promise<void>) | null = null;
+
+export function setNotificationSyncCallback(callback: (task: DBTaskRow) => Promise<void>) {
+  notificationSyncCallback = callback;
+}
+
+// ✅ Crear tarea + programar notificación
 export function crearTarea(
   title: string,
   description: string,
@@ -270,15 +261,38 @@ export function crearTarea(
   startDate: string | null,
   dueDate: string | null,
   estimatedTime: number | null, 
-  effort: 'bajo' | 'medio' | 'alto' | null // ✅ ACTUALIZADO
-): boolean {
+  effort: 'bajo' | 'medio' | 'alto' | null
+): number {
   const d = getDB();
-  d.runSync(
+  const result = d.runSync(
     `INSERT INTO tasks (title, description, priority, start_date, due_date, completed, status, estimated_time, effort)
       VALUES (?, ?, ?, ?, ?, 0, 'pendiente', ?, ?);`,
     [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate, estimatedTime, effort]
   );
-  return true;
+  
+  const taskId = result.lastInsertRowId;
+  
+  // Programar notificación en background
+  if (notificationSyncCallback && taskId) {
+    const newTask = obtenerTareaPorId(taskId);
+    if (newTask) {
+      notificationSyncCallback(newTask).catch(err => 
+        console.error('Error al programar notificación:', err)
+      );
+    }
+  }
+  
+  return taskId;
+}
+
+// Nueva función para obtener una tarea por ID
+export function obtenerTareaPorId(id: number): DBTaskRow | null {
+  const d = getDB();
+  return d.getFirstSync<DBTaskRow>(
+    `SELECT id, title, description, priority, start_date, due_date, completed, status, estimated_time, effort
+     FROM tasks WHERE id = ?;`,
+    [id]
+  ) ?? null;
 }
 
 export function obtenerTodasLasTareas(): DBTaskRow[] {
@@ -290,6 +304,7 @@ export function obtenerTodasLasTareas(): DBTaskRow[] {
   );
 }
 
+// ✅ Actualizar tarea + actualizar notificación
 export function actualizarTarea(
   id: number,
   title: string,
@@ -298,35 +313,85 @@ export function actualizarTarea(
   startDate: string | null,
   dueDate: string | null,
   estimatedTime: number | null,
-  effort: 'bajo' | 'medio' | 'alto' | null // ✅ ACTUALIZADO
+  effort: 'bajo' | 'medio' | 'alto' | null
 ): boolean {
   const d = getDB();
   d.runSync(
     `UPDATE tasks SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ?, estimated_time = ?, effort = ? WHERE id = ?;`,
     [String(title ?? '').trim(), String(description ?? ''), priority, startDate, dueDate, estimatedTime, effort, id]
   );
+  
+  // Actualizar notificación
+  if (notificationSyncCallback) {
+    const updatedTask = obtenerTareaPorId(id);
+    if (updatedTask) {
+      notificationSyncCallback(updatedTask).catch(err => 
+        console.error('Error al actualizar notificación:', err)
+      );
+    }
+  }
+  
   return true;
 }
 
+// ✅ Eliminar tarea + cancelar notificación
 export function eliminarTarea(id: number): boolean {
   const d = getDB();
   d.runSync(`DELETE FROM tasks WHERE id = ?;`, [id]);
+  
+  // Cancelar notificación (importamos dinámicamente para evitar ciclos)
+  import('../services/notificationService').then(service => {
+    service.cancelTaskNotification(id).catch(err =>
+      console.error('Error al cancelar notificación:', err)
+    );
+  });
+  
   return true;
 }
 
 export function eliminarTodasLasTareas(): boolean {
   const d = getDB();
   d.runSync(`DELETE FROM tasks;`);
+  
+  // Cancelar todas las notificaciones
+  import('../services/notificationService').then(service => {
+    service.cancelAllNotifications().catch(err =>
+      console.error('Error al cancelar notificaciones:', err)
+    );
+  });
+  
   return true;
 }
 
+// ✅ Marcar completada + cancelar notificación si está finalizada
 export function setCompletada(id: number, completed: boolean): boolean {
   const d = getDB();
   const status = completed ? 'finalizado' : 'pendiente';
   d.runSync(`UPDATE tasks SET completed = ?, status = ? WHERE id = ?;`, [completed ? 1 : 0, status, id]);
+  
+  // Si se completa, cancelar notificación
+  if (completed) {
+    import('../services/notificationService').then(service => {
+      service.cancelTaskNotification(id).catch(err =>
+        console.error('Error al cancelar notificación:', err)
+      );
+    });
+  } else {
+    // Si se desmarca, reprogramar notificación
+    if (notificationSyncCallback) {
+      const task = obtenerTareaPorId(id);
+      if (task) {
+        notificationSyncCallback(task).catch(err =>
+          console.error('Error al reprogramar notificación:', err)
+        );
+      }
+    }
+  }
+  
   return true;
 }
 
+// ✅ Cambiar estado + gestionar notificación
 export function cambiarEstadoTarea(
   id: number,
   status: 'pendiente' | 'en_curso' | 'finalizado'
@@ -334,14 +399,33 @@ export function cambiarEstadoTarea(
   const d = getDB();
   const completed = status === 'finalizado' ? 1 : 0; 
   d.runSync(`UPDATE tasks SET status = ?, completed = ? WHERE id = ?;`, [status, completed, id]);
+  
+  // Si finaliza, cancelar notificación
+  if (status === 'finalizado') {
+    import('../services/notificationService').then(service => {
+      service.cancelTaskNotification(id).catch(err =>
+        console.error('Error al cancelar notificación:', err)
+      );
+    });
+  } else {
+    // Si cambia a pendiente o en_curso, asegurar que hay notificación
+    if (notificationSyncCallback) {
+      const task = obtenerTareaPorId(id);
+      if (task) {
+        notificationSyncCallback(task).catch(err =>
+          console.error('Error al actualizar notificación:', err)
+        );
+      }
+    }
+  }
+  
   return true;
 }
 
-// Extras
 export function obtenerTareasPorPrioridad(priority: 'alta' | 'media' | 'baja'): DBTaskRow[] {
   const d = getDB();
   return d.getAllSync<DBTaskRow>(
-    `SELECT id, title, description, priority, start_date, due_date, completed, status
+    `SELECT id, title, description, priority, start_date, due_date, completed, status, estimated_time, effort
      FROM tasks WHERE priority = ?
      ORDER BY due_date IS NULL, due_date ASC, id DESC;`,
     [priority]
@@ -350,11 +434,10 @@ export function obtenerTareasPorPrioridad(priority: 'alta' | 'media' | 'baja'): 
 
 export function obtenerTareasPorFecha(dia: number, mesCeroBased: number, año: number): DBTaskRow[] {
   const d = getDB();
-  // Formato YYYY-MM-DD para la fecha seleccionada
   const fechaSeleccionada = `${año}-${String(mesCeroBased + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
   
   return d.getAllSync<DBTaskRow>(
-    `SELECT id, title, description, priority, start_date, due_date, completed, status
+    `SELECT id, title, description, priority, start_date, due_date, completed, status, estimated_time, effort
      FROM tasks 
      WHERE 
        (start_date IS NULL AND due_date IS NULL) OR
@@ -365,9 +448,6 @@ export function obtenerTareasPorFecha(dia: number, mesCeroBased: number, año: n
   );
 }
 
-// ========================================
-// 🔢 Conteos para la Home
-// ========================================
 export function contarTareasPorEstado(): { porHacer: number; enCurso: number; finalizadas: number } {
   const d = getDB();
   const totalFinalizadas = d.getFirstSync<{ c: number }>(`SELECT COUNT(*) as c FROM tasks WHERE status = 'finalizado';`)!.c;
@@ -376,11 +456,8 @@ export function contarTareasPorEstado(): { porHacer: number; enCurso: number; fi
   return { porHacer: totalPorHacer, enCurso: totalEnCurso, finalizadas: totalFinalizadas };
 }
 
-// =======================================================
-// 📤 Exportar DB (documentDirectory / cache)
-// =======================================================
 export async function exportarBaseDeDatos(): Promise<string> {
-  const FS: any = FileSystem as any; // para evitar quejas de tipos
+  const FS: any = FileSystem as any;
   const baseDir: string = FS.documentDirectory ?? FS.cacheDirectory ?? '';
   if (!baseDir) return '';
 
