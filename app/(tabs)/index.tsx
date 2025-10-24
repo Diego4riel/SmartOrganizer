@@ -1147,7 +1147,7 @@ function FormFields({
         />
       </View>
       
-      {/* 🎯 CAMPO: Tiempo Estimado (Corregido el manejo de texto) */}
+      {/*  
       <View style={styles.formGroup}>
         <Text style={styles.formLabel}>Tiempo estimado (min)</Text>
         <TextInput
@@ -1163,7 +1163,7 @@ function FormFields({
           maxLength={3}
         />
       </View>
-      
+      */}
       {/* 🎯 CAMPO: Esfuerzo */}
       <View style={styles.formGroup}>
         <Text style={styles.formLabel}>Esfuerzo</Text>
