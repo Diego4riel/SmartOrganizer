@@ -237,6 +237,17 @@ export function formatearFechaCorta(yyyy_mm_dd: string): string {
   return `${parseInt(d)} ${mes}`;
 }
 
+/** * Función auxiliar para obtener la fecha de hoy en formato YYYY-MM-DD
+ * (Similar a formatDateForDatabase en index.tsx)
+ */
+function getTodayDateString(): string {
+  const date = new Date();
+  const y = date.getFullYear();
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 // ===============================
 // 🗄️ CRUD + 🔔 Notificaciones
 // ===============================
@@ -447,6 +458,39 @@ export function obtenerTareasPorFecha(dia: number, mesCeroBased: number, año: n
     [fechaSeleccionada, fechaSeleccionada, fechaSeleccionada]
   );
 }
+
+// ========================================================
+// ✅ NUEVA FUNCIÓN: Obtener conteo de tareas vencidas para notificación
+// ========================================================
+export function getDailySummaryForNotifications(): { pendientesHoy: number; vencidas: number; enCurso: number } {
+  const d = getDB();
+  const today = getTodayDateString();
+  
+  const pendientesHoy = d.getFirstSync<{ c: number }>(
+    `SELECT COUNT(*) as c FROM tasks 
+     WHERE 
+       (status = 'pendiente' OR status = 'en_curso') AND 
+       (start_date = ? OR due_date = ?)`,
+    [today, today]
+  )?.c ?? 0;
+  
+  const enCursoTotal = d.getFirstSync<{ c: number }>(
+    `SELECT COUNT(*) as c FROM tasks 
+     WHERE 
+       status = 'en_curso';`
+  )?.c ?? 0;
+  
+  const vencidas = d.getFirstSync<{ c: number }>(
+    `SELECT COUNT(*) as c FROM tasks 
+     WHERE 
+       (status = 'pendiente' OR status = 'en_curso') AND 
+       due_date < ?;`,
+    [today]
+  )?.c ?? 0;
+  
+  return { pendientesHoy: pendientesHoy, enCurso: enCursoTotal, vencidas: vencidas };
+}
+
 
 export function contarTareasPorEstado(): { porHacer: number; enCurso: number; finalizadas: number } {
   const d = getDB();
