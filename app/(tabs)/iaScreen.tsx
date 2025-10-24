@@ -65,7 +65,7 @@ export default function AIAssistantScreen() {
       const tareasDB = obtenerTodasLasTareas();
       const tareasConvertidas = tareasDB.map(convertirTareaParaIA);
       setTasks(tareasConvertidas);
-      console.log('🤖 Tareas cargadas en IA:', tareasConvertidas.length);
+      console.log('Tareas cargadas en IA:', tareasConvertidas.length);
     } catch (error) {
       console.error('Error al cargar tareas en IA:', error);
       setTasks([]);

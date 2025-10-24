@@ -1,8 +1,6 @@
-// 📁 app/_layout.tsx (ACTUALIZADO con Notificaciones)
-// ✅ Inicializa base de datos
-// ✅ Solicita permisos de notificaciones
-// ✅ Sincroniza notificaciones con tareas existentes
-// ✅ Configura callback para sync automático
+// Inicializa base de datos
+// Solicita permisos de notificaciones
+// Sincroniza notificaciones con tareas existentes
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useNotifications } from '@/hooks/useNotification';
@@ -33,40 +31,36 @@ export default function RootLayout() {
     updateAllNotifications
   } = useNotifications();
  
-  // ===============================
-  // 🚀 Inicialización de BD y Notificaciones
-  // ===============================
+
   useEffect(() => {
     if (didInit.current) return;
     didInit.current = true;
    
     (async () => {
       try {
-        console.log('[RootLayout] 🚀 Iniciando aplicación...');
+        console.log('[RootLayout] Iniciando aplicación...');
         
         // 1. Inicializar base de datos
-        console.log('[RootLayout] 📊 Inicializando base de datos...');
+        console.log('[RootLayout] Inicializando base de datos...');
         await ensureDatabaseLoaded();
         await initDatabase();
-        console.log('[RootLayout] ✅ BD lista');
+        console.log('[RootLayout] BD lista');
         
         // 2. Esperar a que las notificaciones estén listas
-        console.log('[RootLayout] 🔔 Esperando inicialización de notificaciones...');
+        console.log('[RootLayout] Esperando inicialización de notificaciones...');
       } catch (e) {
-        console.error('[RootLayout] ❌ Error en inicialización:', e);
+        console.error('[RootLayout] Error en inicialización:', e);
       }
     })();
   }, []);
 
-  // ===============================
-  // 🔄 Sincronizar notificaciones cuando estén listas
-  // ===============================
+
   useEffect(() => {
     if (!notificationsReady || !permissionGranted) return;
 
     (async () => {
       try {
-        console.log('[RootLayout] 🔄 Sincronizando notificaciones...');
+        console.log('[RootLayout] Sincronizando notificaciones...');
         
         // Configurar callback para sincronización automática
         setNotificationSyncCallback(async (task: DBTaskRow) => {
@@ -77,9 +71,9 @@ export default function RootLayout() {
         const allTasks = obtenerTodasLasTareas();
         await updateAllNotifications(allTasks);
         
-        console.log('[RootLayout] ✅ Notificaciones sincronizadas');
+        console.log('[RootLayout] Notificaciones sincronizadas');
       } catch (e) {
-        console.error('[RootLayout] ❌ Error al sincronizar notificaciones:', e);
+        console.error('[RootLayout] Error al sincronizar notificaciones:', e);
       }
     })();
   }, [notificationsReady, permissionGranted, scheduleTaskNotification, updateAllNotifications]);
