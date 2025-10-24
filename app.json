@@ -4,7 +4,7 @@
     "slug": "SmartOrganizer",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/Logo SmartOrganizer.png",
+    "icon": "./assets/images/LogoSmartOrganizer.png",
     "scheme": "smartorganizer",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -17,9 +17,9 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/Logo SmartOrganizer.png",
-        "backgroundImage": "./assets/images/Logo SmartOrganizer.png",
-        "monochromeImage": "./assets/images/Logo SmartOrganizer.png"
+        "foregroundImage": "./assets/images/LogoSmartOrganizer.png",
+        "backgroundImage": "./assets/images/BackgorundSmartOrganizer.png",
+        "monochromeImage": "./assets/images/Logo_SmartOrganizer_monochrome.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -34,14 +34,14 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/Logo SmartOrganizer.png"
+      "favicon": "./assets/images/LogoSmartOrganizer.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/Logo SmartOrganizer.png",
+          "image": "./assets/images/LogoSmartOrganizer.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff",
@@ -55,7 +55,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/Logo SmartOrganizer.png",
+          "icon": "./assets/images/LogoSmartOrganizer.png",
           "color": "#705efbff",
           "sounds": ["./assets/sounds/notification.wav"],
           "mode": "production"
@@ -63,7 +63,7 @@
       ]
     ],
     "notification": {
-      "icon": "./assets/images/Logo SmartOrganizer.png",
+      "icon": "./assets/images/LogoSmartOrganizer.png",
       "color": "#705efbff",
       "androidMode": "default",
       "androidCollapsedTitle": "SmartOrganizer"
