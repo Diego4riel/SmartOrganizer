@@ -26,7 +26,6 @@ export default function TabLayout() {
           paddingBottom: 8,
           height: 100,
         },
-        // Animaciones según plataforma
         animation: Platform.OS === 'ios' ? 'shift' : 'fade',
       }}>
       <Tabs.Screen

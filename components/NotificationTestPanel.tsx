@@ -1,6 +1,4 @@
-// components/NotificationTestPanel.tsx
 // Panel de pruebas para verificar el sistema de notificaciones
-// Úsalo temporalmente en tu pantalla principal para probar
 
 import React, { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -18,16 +16,14 @@ export function NotificationTestPanel() {
 
   const [scheduledCount, setScheduledCount] = useState<number>(0);
 
-  // ===============================
-  // 🧪 Funciones de prueba
-  // ===============================
+
 
   const handleSendTest = async () => {
     try {
       await sendTestNotification();
-      Alert.alert('✅ Éxito', 'Notificación de prueba enviada');
+      Alert.alert('Éxito', 'Notificación de prueba enviada');
     } catch (error) {
-      Alert.alert('❌ Error', 'No se pudo enviar la notificación');
+      Alert.alert('Error', 'No se pudo enviar la notificación');
     }
   };
 
@@ -41,12 +37,12 @@ export function NotificationTestPanel() {
       ).join('\n\n');
 
       Alert.alert(
-        '📊 Notificaciones Programadas',
+        'Notificaciones Programadas',
         `Total: ${scheduled.length}\n\n${info || 'No hay notificaciones programadas'}`,
         [{ text: 'OK' }]
       );
     } catch (error) {
-      Alert.alert('❌ Error', 'No se pudo obtener las notificaciones');
+      Alert.alert('Error', 'No se pudo obtener las notificaciones');
     }
   };
 
@@ -68,14 +64,14 @@ export function NotificationTestPanel() {
       );
 
       Alert.alert(
-        '✅ Tarea creada',
+        'Tarea creada',
         `Tarea #${taskId} creada con vencimiento: ${dueDate}\n\nDeberías recibir una notificación mañana a las 9:00 AM`
       );
 
       // Refrescar conteo de notificaciones
       setTimeout(() => handleCheckScheduled(), 1000);
     } catch (error) {
-      Alert.alert('❌ Error', 'No se pudo crear la tarea de prueba');
+      Alert.alert('Error', 'No se pudo crear la tarea de prueba');
     }
   };
 
@@ -83,20 +79,17 @@ export function NotificationTestPanel() {
     try {
       const tasks = obtenerTodasLasTareas();
       await updateAllNotifications(tasks);
-      Alert.alert('✅ Sincronizado', `${tasks.length} tareas procesadas`);
+      Alert.alert('Sincronizado', `${tasks.length} tareas procesadas`);
       setTimeout(() => handleCheckScheduled(), 1000);
     } catch (error) {
-      Alert.alert('❌ Error', 'No se pudo sincronizar');
+      Alert.alert('Error', 'No se pudo sincronizar');
     }
   };
 
-  // ===============================
-  // 🎨 UI
-  // ===============================
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>🔔 Panel de Pruebas de Notificaciones</Text>
+      <Text style={styles.title}>Panel de Pruebas de Notificaciones</Text>
       
       {/* Estado del sistema */}
       <View style={styles.statusContainer}>
@@ -118,40 +111,37 @@ export function NotificationTestPanel() {
       {/* Botones de acción */}
       <ScrollView style={styles.buttonsContainer}>
         <TestButton
-          title="📬 Enviar notificación inmediata"
+          title="Enviar notificación inmediata"
           onPress={handleSendTest}
           disabled={!permissionGranted}
         />
 
         <TestButton
-          title="📊 Ver notificaciones programadas"
+          title="Ver notificaciones programadas"
           onPress={handleCheckScheduled}
           disabled={!isInitialized}
         />
 
         <TestButton
-          title="➕ Crear tarea de prueba (vence en 2 días)"
+          title="Crear tarea de prueba (vence en 2 días)"
           onPress={handleCreateTestTask}
           disabled={!permissionGranted}
         />
 
         <TestButton
-          title="🔄 Sincronizar todas las tareas"
+          title="Sincronizar todas las tareas"
           onPress={handleSyncAll}
           disabled={!permissionGranted}
         />
       </ScrollView>
 
       <Text style={styles.note}>
-        💡 Tip: Las notificaciones se envían 1 día antes a las 9:00 AM
+        Tip: Las notificaciones se envían 1 día antes a las 9:00 AM
       </Text>
     </View>
   );
 }
 
-// ===============================
-// 📦 Componentes auxiliares
-// ===============================
 
 function StatusItem({ 
   label, 
@@ -197,9 +187,6 @@ function TestButton({
   );
 }
 
-// ===============================
-// 🎨 Estilos
-// ===============================
 
 const styles = StyleSheet.create({
   container: {

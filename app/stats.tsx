@@ -1,5 +1,3 @@
-// Este archivo se llama stats.tsx y define el dashboard con estadísticas reales de tareas
-
 import {
   ensureDatabaseLoaded,
   obtenerTodasLasTareas,
@@ -22,7 +20,6 @@ export default function StatsScreen() {
   const [dbReady, setDbReady] = useState(false);
   const didInit = useRef(false);
 
-  // Inicializar BD
   useEffect(() => {
     if (didInit.current) return;
     didInit.current = true;
@@ -32,19 +29,18 @@ export default function StatsScreen() {
         await ensureDatabaseLoaded();
         setDbReady(true);
       } catch (error) {
-        console.error('❌ Error al cargar DB en stats:', error);
+        console.error('Error al cargar DB en stats:', error);
       }
     })();
   }, []);
 
-  // Cargar tareas
   const cargarTareas = useCallback(() => {
     if (!dbReady) return;
 
     try {
       const tareas = obtenerTodasLasTareas();
       setAllTasks(tareas);
-      console.log('📊 Tareas cargadas en stats:', tareas.length);
+      console.log('Tareas cargadas en stats:', tareas.length);
     } catch (error) {
       console.error('Error al cargar tareas en stats:', error);
       setAllTasks([]);
@@ -57,24 +53,20 @@ export default function StatsScreen() {
     }, [dbReady, cargarTareas])
   );
 
-  // Calcular estadísticas basadas en tareas reales de la BD
   const stats = useMemo(() => {
     const now = new Date();
     const currentDay = now.getDate();
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
 
-    // ✅ Normalizar fecha actual a medianoche
     const today = new Date(currentYear, currentMonth, currentDay);
 
-    // Filtrar tareas según el período
     const tasksInPeriod = allTasks.filter((task) => {
       if (!task.due_date) return false;
 
-      const taskDate = new Date(task.due_date + 'T00:00:00'); // Normalizar a medianoche
+      const taskDate = new Date(task.due_date + 'T00:00:00');
 
       if (period === 'week') {
-        // ✅ Semana actual: desde el lunes hasta el domingo
         const dayOfWeek = today.getDay();
         const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
         
@@ -86,18 +78,15 @@ export default function StatsScreen() {
         
         return taskDate >= weekStart && taskDate <= weekEnd;
       } else {
-        // ✅ Mes actual completo
         return taskDate.getMonth() === currentMonth && taskDate.getFullYear() === currentYear;
       }
     });
 
-    // Total de tareas
     const total = tasksInPeriod.length;
     const completed = tasksInPeriod.filter((t) => t.completed === 1).length;
     const pending = total - completed;
     const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
 
-    // Tareas por prioridad
     const alta = tasksInPeriod.filter((t) => t.priority === 'alta');
     const media = tasksInPeriod.filter((t) => t.priority === 'media');
     const baja = tasksInPeriod.filter((t) => t.priority === 'baja');
@@ -106,19 +95,17 @@ export default function StatsScreen() {
     const mediaCompleted = media.filter((t) => t.completed === 1).length;
     const bajaCompleted = baja.filter((t) => t.completed === 1).length;
 
-    // Tiempo promedio (simulado - aproximación simple con días entre fechas)
     let totalDays = 0;
     let countedTasks = 0;
 
     tasksInPeriod.forEach((task) => {
       if (task.due_date && task.completed === 1) {
-        // Aproximación: asumir que la tarea tomó un tiempo proporcional a su prioridad
         let estimatedDays = 1;
         if (task.priority === 'alta') estimatedDays = 2;
         else if (task.priority === 'media') estimatedDays = 3;
         else estimatedDays = 5;
         
-        totalDays += Math.min(estimatedDays, 7); // máximo 7 días
+        totalDays += Math.min(estimatedDays, 7);
         countedTasks++;
       }
     });
@@ -126,12 +113,10 @@ export default function StatsScreen() {
     const avgTime = countedTasks > 0 ? (totalDays / countedTasks) : 0;
     const roundedAvgTime = avgTime.toFixed(1);
 
-    // Simular comparación con período anterior
     const prevAvgTime = (parseFloat(roundedAvgTime) * 1.3).toFixed(1);
     const improvement = ((parseFloat(prevAvgTime) - parseFloat(roundedAvgTime)) / parseFloat(prevAvgTime) * 100).toFixed(0);
     const isImprovement = parseFloat(roundedAvgTime) < parseFloat(prevAvgTime);
 
-    // Tarea más rápida y más lenta (simulado)
     const completedTasks = tasksInPeriod.filter(t => t.completed === 1);
     
     let quickestTime = 7;
@@ -150,7 +135,6 @@ export default function StatsScreen() {
     const quickest = completedTasks.length > 0 ? quickestTime.toFixed(1) : '0.0';
     const slowest = completedTasks.length > 0 ? slowestTime.toFixed(1) : '0.0';
 
-    // Racha de productividad
     const streak = Math.min(completed, 7);
 
     return {
@@ -194,7 +178,6 @@ export default function StatsScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
         >
-          {/* HEADER */}
           <View style={styles.header}>
             <TouchableOpacity 
               onPress={() => router.back()}
@@ -209,7 +192,6 @@ export default function StatsScreen() {
             <View style={styles.headerSpace} />
           </View>
 
-          {/* BOTONES SEMANA/MES */}
           <Animatable.View animation="fadeIn" style={styles.toggleContainer}>
             <TouchableOpacity 
               style={period === 'week' ? styles.toggleButtonActive : styles.toggleButtonInactive}
@@ -231,7 +213,6 @@ export default function StatsScreen() {
             </TouchableOpacity>
           </Animatable.View>
 
-          {/* RESUMEN RÁPIDO */}
           <Animatable.View animation="fadeInUp" delay={100} style={styles.quickSummary}>
             <View style={styles.summaryItem}>
               <Text style={styles.summaryNumber}>{stats.total}</Text>
@@ -249,9 +230,7 @@ export default function StatsScreen() {
             </View>
           </Animatable.View>
 
-          {/* CARD TAREAS COMPLETADAS */}
           <Animatable.View animation="fadeInUp" delay={200} style={styles.tasksCard}>
-            {/* Gráfico circular simple */}
             <View style={styles.pieChartContainer}>
               <View style={styles.circularProgress}>
                 <View style={styles.circularProgressInner}>
@@ -261,7 +240,6 @@ export default function StatsScreen() {
               </View>
             </View>
 
-            {/* Leyenda */}
             <View style={styles.legend}>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
@@ -273,7 +251,6 @@ export default function StatsScreen() {
               </View>
             </View>
 
-            {/* Prioridades */}
             <View style={styles.prioritiesContainer}>
               <View style={[styles.priorityBadge, { backgroundColor: '#d94e46' }]}>
                 <Text style={styles.priorityText}>Prioridad alta</Text>
@@ -300,21 +277,17 @@ export default function StatsScreen() {
             </Text>
           </Animatable.View>
 
-          {/* RACHA DE PRODUCTIVIDAD */}
           {stats.streak > 0 && (
             <Animatable.View animation="bounceIn" delay={300} style={styles.streakCard}>
-              <Text style={styles.streakEmoji}>🔥</Text>
               <Text style={styles.streakTitle}>
-                ¡{stats.streak} {stats.streak === 1 ? 'Tarea completada' : 'Tareas completadas'}! 
+                {stats.streak} {stats.streak === 1 ? 'Tarea completada' : 'Tareas completadas'}! 
                 {stats.streak >= 5 && ' ¡Increíble!'}
                 {stats.streak >= 3 && stats.streak < 5 && ' ¡Sigue así!'}
               </Text>
             </Animatable.View>
           )}
 
-          {/* CARD TIEMPO PROMEDIO */}
           <Animatable.View animation="fadeInUp" delay={400} style={styles.mainCard}>
-            {/* Header del card */}
             <View style={styles.cardHeader}>
               <LinearGradient
                 colors={['#3b6cff', '#7a5cff']}
@@ -330,7 +303,6 @@ export default function StatsScreen() {
               </View>
             </View>
 
-            {/* Número principal */}
             <View style={styles.mainNumberContainer}>
               <Text style={styles.mainNumber}>{stats.avgTime}</Text>
               <Text style={styles.mainNumberUnit}>días</Text>
@@ -339,7 +311,6 @@ export default function StatsScreen() {
               Completas tus tareas en promedio
             </Text>
 
-            {/* Barra de progreso */}
             <View style={styles.progressSection}>
               <View style={styles.progressLabels}>
                 <Text style={styles.progressLabel}>Rápido</Text>
@@ -361,7 +332,6 @@ export default function StatsScreen() {
               </View>
             </View>
 
-            {/* Comparación */}
             <View style={[
               styles.comparisonBox,
               { backgroundColor: stats.isImprovement ? '#e8f5e9' : '#ffebee' }
@@ -383,7 +353,6 @@ export default function StatsScreen() {
             </View>
           </Animatable.View>
 
-          {/* MINI CARDS */}
           <Animatable.View animation="fadeInUp" delay={500} style={styles.miniCardsRow}>
             <View style={styles.miniCard}>
               <Text style={styles.miniCardLabel}>Más rápida</Text>
@@ -415,7 +384,6 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   
-  // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -444,7 +412,6 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
 
-  // Toggle Buttons
   toggleContainer: {
     flexDirection: 'row',
     backgroundColor: '#fff',
@@ -486,7 +453,6 @@ const styles = StyleSheet.create({
     color: '#999',
   },
 
-  // Quick Summary
   quickSummary: {
     flexDirection: 'row',
     backgroundColor: '#fff',
@@ -522,7 +488,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#e0e0e0',
   },
 
-  // Tasks Card
   tasksCard: {
     backgroundColor: '#fff',
     marginHorizontal: 20,
@@ -613,7 +578,6 @@ const styles = StyleSheet.create({
     color: '#333',
   },
 
-  // Streak Card
   streakCard: {
     backgroundColor: '#fff',
     marginHorizontal: 20,
@@ -629,9 +593,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
-  streakEmoji: {
-    fontSize: 40,
-  },
   streakTitle: {
     flex: 1,
     fontSize: 16,
@@ -639,7 +600,6 @@ const styles = StyleSheet.create({
     color: '#1a1a1a',
   },
 
-  // Main Card (Tiempo Promedio)
   mainCard: {
     backgroundColor: '#fff',
     marginHorizontal: 20,
@@ -679,7 +639,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  // Main Number
   mainNumberContainer: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -704,7 +663,6 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
 
-  // Progress Bar
   progressSection: {
     marginBottom: 20,
   },
@@ -746,7 +704,6 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
 
-  // Comparison
   comparisonBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -765,7 +722,6 @@ const styles = StyleSheet.create({
     color: '#666',
   },
 
-  // Mini Cards
   miniCardsRow: {
     flexDirection: 'row',
     marginHorizontal: 20,

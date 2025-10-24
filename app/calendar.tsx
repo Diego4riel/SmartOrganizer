@@ -1,4 +1,3 @@
-// calendar.tsx - Versión con rangos de tareas y corrección de zona horaria local
 
 import { useDateContext } from '@/contexts/DateContext';
 import {
@@ -18,17 +17,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Task = UITask;
 
-// ==========================================================
-// 🎯 CORRECCIÓN FECHAS: Función para formatear fechas localmente
+
 // Esto asegura que la fecha se guarde y filtre como YYYY-MM-DD sin desfase UTC.
-// ==========================================================
 const getFormattedDate = (day: number, month: number, year: number): string => {
-  // El mes es base 0 en JS, pero el formato YYYY-MM-DD usa base 1 (1-12)
   const m = month + 1; 
   return `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
-// ==========================================================
-
 
 export default function CalendarScreen() {
   const router = useRouter();
@@ -75,7 +69,7 @@ export default function CalendarScreen() {
     if (!dbReady) return;
     
     try {
-      // 🎯 Aquí se llama a la función de la base de datos (database.ts) para la lista inferior.
+      //Aquí se llama a la función de la base de datos (database.ts) para la lista inferior.
       const tareasDB = obtenerTareasPorFecha(
         calendarDate.getDate(),
         calendarDate.getMonth(),
@@ -192,10 +186,9 @@ export default function CalendarScreen() {
   const isDateInTaskRange = (day: number, month: number, year: number, task: Task): boolean => {
     if (!task.startDate || !task.dueDate) return false;
     
-    // 🎯 CORRECCIÓN: Usar la función auxiliar para obtener la fecha local correcta (YYYY-MM-DD)
+    //Usar la función auxiliar para obtener la fecha local correcta (YYYY-MM-DD)
     const dateStr = getFormattedDate(day, month, year); 
     
-    // La fecha seleccionada debe estar entre el inicio y el fin (ambos inclusive)
     return dateStr >= task.startDate && dateStr <= task.dueDate;
   };
 
@@ -246,7 +239,6 @@ export default function CalendarScreen() {
   };
 
   const handleDayPress = (day: number, month: number, year: number) => {
-    // 🎯 Crear la fecha usando componentes (año, mes, día) para asegurar que se use la hora local
     const newDate = new Date(year, month, day); 
     setCalendarDate(newDate);
   };

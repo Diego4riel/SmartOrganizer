@@ -1,4 +1,3 @@
-// Este archivo se llama iaScreen.tsx - Versión mejorada con Base de Datos
 
 import {
   ensureDatabaseLoaded,
@@ -19,7 +18,6 @@ type AcceptedRecommendation = {
   acceptedAt: Date;
 };
 
-// Convertir DBTaskRow al formato que espera getSmartRecommendation
 const convertirTareaParaIA = (tareaDB: DBTaskRow): Task => {
   return {
     id: tareaDB.id.toString(),
@@ -28,7 +26,7 @@ const convertirTareaParaIA = (tareaDB: DBTaskRow): Task => {
     dueDate: tareaDB.due_date,
     completed: tareaDB.completed === 1,
     status: tareaDB.status,
-    estimatedTime: tareaDB.estimated_time ?? 30, // 🎯 Usa el valor de la DB o 30
+    estimatedTime: tareaDB.estimated_time ?? 30,
     effort: (tareaDB.effort as 'bajo' | 'medio' | 'alto') ?? 'medio',
     description: tareaDB.description || undefined,
   };
@@ -46,7 +44,6 @@ export default function AIAssistantScreen() {
   const didInit = useRef(false);
   const insets = useSafeAreaInsets();
 
-  // Inicializar BD
   useEffect(() => {
     if (didInit.current) return;
     didInit.current = true;
@@ -61,7 +58,6 @@ export default function AIAssistantScreen() {
     })();
   }, []);
 
-  // Cargar tareas
   const cargarTareas = useCallback(() => {
     if (!dbReady) return;
 
@@ -161,7 +157,6 @@ export default function AIAssistantScreen() {
       style={{ flex: 1 }}
     >
       <SafeAreaView style={styles.container} edges={['top']}>
-        {/* HEADER */}
         <View style={styles.header}>
           <Ionicons name="sparkles" size={32} color="#fff" />
           <Text style={styles.headerTitle}>Asistente Inteligente</Text>
@@ -171,7 +166,6 @@ export default function AIAssistantScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
         >
-          {/* ESTADO INICIAL - Sin recomendaciones */}
           {showEmptyState && (
             <Animatable.View animation="fadeIn" style={styles.emptyState}>
               <Ionicons name="bulb-outline" size={120} color="rgba(255,255,255,0.3)" />
@@ -201,7 +195,6 @@ export default function AIAssistantScreen() {
             </Animatable.View>
           )}
 
-          {/* LOG - Recomendación aceptada del día */}
           {showAcceptedLog && (
             <Animatable.View animation="fadeIn" style={styles.recommendationContainer}>
               <View style={styles.logHeader}>
@@ -557,7 +550,6 @@ const styles = StyleSheet.create({
     padding: 20,
   },
 
-  // Estado vacío
   emptyState: {
     alignItems: 'center',
     paddingVertical: 40,
@@ -617,7 +609,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // Log header
   logHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -679,7 +670,6 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
 
-  // Estado de carga
   loadingState: {
     alignItems: 'center',
     paddingVertical: 60,
@@ -705,7 +695,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // Recomendación
   recommendationContainer: {
     flex: 1,
   },
@@ -833,7 +822,6 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
 
-  // Modal de confirmación
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
