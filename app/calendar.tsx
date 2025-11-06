@@ -1,4 +1,3 @@
-
 import { useDateContext } from '@/contexts/DateContext';
 import {
   convertirTareaDBaTask,
@@ -17,8 +16,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Task = UITask;
 
-
-// Esto asegura que la fecha se guarde y filtre como YYYY-MM-DD sin desfase UTC.
 const getFormattedDate = (day: number, month: number, year: number): string => {
   const m = month + 1; 
   return `${year}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -28,6 +25,7 @@ export default function CalendarScreen() {
   const router = useRouter();
   const { calendarDate, setCalendarDate } = useDateContext(); 
   
+  // Estados separados: uno para el mes que se visualiza, otro para el día seleccionado
   const [currentMonth, setCurrentMonth] = useState(calendarDate.getMonth());
   const [currentYear, setCurrentYear] = useState(calendarDate.getFullYear());
   const [tasksForSelectedDate, setTasksForSelectedDate] = useState<Task[]>([]);
@@ -69,7 +67,6 @@ export default function CalendarScreen() {
     if (!dbReady) return;
     
     try {
-      //Aquí se llama a la función de la base de datos (database.ts) para la lista inferior.
       const tareasDB = obtenerTareasPorFecha(
         calendarDate.getDate(),
         calendarDate.getMonth(),
@@ -99,10 +96,10 @@ export default function CalendarScreen() {
     if (dbReady) cargarTareas();
   }, [calendarDate, dbReady, cargarTareas]);
 
-  useEffect(() => {
-    setCurrentMonth(calendarDate.getMonth());
-    setCurrentYear(calendarDate.getFullYear());
-  }, [calendarDate]);
+  // useEffect(() => {
+  //   setCurrentMonth(calendarDate.getMonth());
+  //   setCurrentYear(calendarDate.getFullYear());
+  // }, [calendarDate]);
 
   const goToPreviousMonth = () => {
     if (currentMonth === 0) {
@@ -124,7 +121,6 @@ export default function CalendarScreen() {
 
   const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
-  // El día 0 de JS es Domingo, queremos que Lun sea 0.
   const adjustedFirstDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1; 
 
   const daysInPrevMonth = new Date(currentYear, currentMonth, 0).getDate();
@@ -183,17 +179,7 @@ export default function CalendarScreen() {
     return '#d94e46';
   };
 
-  const isDateInTaskRange = (day: number, month: number, year: number, task: Task): boolean => {
-    if (!task.startDate || !task.dueDate) return false;
-    
-    //Usar la función auxiliar para obtener la fecha local correcta (YYYY-MM-DD)
-    const dateStr = getFormattedDate(day, month, year); 
-    
-    return dateStr >= task.startDate && dateStr <= task.dueDate;
-  };
-
   const getTaskRangesForDay = (day: number, month: number, year: number): { priority: 'alta' | 'media' | 'baja', count: number }[] => {
-    // Necesitamos la fecha en formato YYYY-MM-DD para la comparación
     const dateStr = getFormattedDate(day, month, year);
 
     const tasksInRange = allTasks.filter(task => {
@@ -203,22 +189,18 @@ export default function CalendarScreen() {
 
         if (!statusOK) return false;
 
-        // 1. Tarea con rango (Start y End)
         if (start && end) {
             return dateStr >= start && dateStr <= end;
         }
 
-        // 2. Tarea con solo Fecha de Inicio (activa desde el inicio en adelante)
         if (start && !end) {
             return dateStr >= start;
         }
         
-        // 3. Tarea con solo Fecha de Vencimiento (activa solo en la fecha de vencimiento)
         if (end && !start) {
             return dateStr === end;
         }
 
-        // 4. Tarea sin fechas (no debería aparecer en el calendario por rango, pero la mantenemos por consistencia)
         if (!start && !end) {
             return false; 
         }
@@ -241,6 +223,10 @@ export default function CalendarScreen() {
   const handleDayPress = (day: number, month: number, year: number) => {
     const newDate = new Date(year, month, day); 
     setCalendarDate(newDate);
+    
+    // Sincronizar el mes visualizado con el día seleccionado
+    setCurrentMonth(month);
+    setCurrentYear(year);
   };
 
   if (!dbReady) {
@@ -295,23 +281,24 @@ export default function CalendarScreen() {
             {daysInMonth.map((item, index) => {
               const isSelected = 
                 item.day === calendarDate.getDate() && 
-                currentMonth === calendarDate.getMonth() &&
-                currentYear === calendarDate.getFullYear() &&
-                item.isCurrentMonth;
+                item.month === calendarDate.getMonth() &&
+                item.year === calendarDate.getFullYear();
               
               const isToday = 
                 item.day === todayDay && 
-                currentMonth === todayMonth && 
-                currentYear === todayYear && 
-                item.isCurrentMonth;
+                item.month === todayMonth && 
+                item.year === todayYear;
               
-              const taskRanges = item.isCurrentMonth ? getTaskRangesForDay(item.day, currentMonth, currentYear) : [];
+              // Solo mostrar tareas en días del mes actual visualizado
+              const taskRanges = item.isCurrentMonth 
+                ? getTaskRangesForDay(item.day, item.month, item.year)
+                : [];
 
               return (
                 <TouchableOpacity
                   key={index}
                   style={styles.dayCell}
-                  onPress={() => item.isCurrentMonth && handleDayPress(item.day, item.month, item.year)}
+                  onPress={() => handleDayPress(item.day, item.month, item.year)}
                   activeOpacity={0.7}
                 >
                   <View
@@ -520,8 +507,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-    overflow: 'hidden',
   },
   daySelected: { 
     backgroundColor: '#4f7dff',
@@ -532,9 +517,17 @@ const styles = StyleSheet.create({
     borderColor: '#4f7dff',
     borderRadius: 18,
   },
-  dayText: { fontSize: 14, fontWeight: '600', color: '#000' },
+  dayText: { 
+    fontSize: 14, 
+    fontWeight: '600', 
+    color: '#000',
+    zIndex: 10,
+  },
   dayTextInactive: { color: '#bbb' },
-  dayTextSelected: { color: '#fff', fontWeight: '800' },
+  dayTextSelected: { 
+    color: '#fff', 
+    fontWeight: '800',
+  },
   
   taskRangesContainer: {
     position: 'absolute',

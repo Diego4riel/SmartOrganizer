@@ -1099,14 +1099,14 @@ function FormFields({
   return (
     <View style={styles.formContainer}>
       <View style={styles.formGroup}>
-        <Text style={styles.formLabel}>Título *</Text>
+        <Text style={styles.formLabel}>Título</Text>
         <TextInput
           style={styles.formInput}
           placeholder="Ej: Terminar el informe"
           placeholderTextColor="#94a3b8"
           value={title}
           onChangeText={setTitle}
-          maxLength={30}
+          maxLength={50}
         />
       </View>
 
