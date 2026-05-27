@@ -17,12 +17,12 @@
 
 ## Tabla de Contenidos
 - [Sobre el Proyecto](##-sobre-el-proyecto)
-- [Funcionalidades](#-funcionalidades)
-- [Stack Tecnológico](#-stack-tecnológico)
-- [Estructura del Proyecto](#-estructura-del-proyecto)
-- [Instalación](#-instalación)
-- [Capturas de Pantalla](#-capturas-de-pantalla)
-- [Autores](#-autores)
+- [Funcionalidades](##-funcionalidades)
+- [Stack Tecnológico](##-stack-tecnológico)
+- [Estructura del Proyecto](##-estructura-del-proyecto)
+- [Instalación](##-instalación)
+- [Capturas de Pantalla](##-capturas-de-pantalla)
+- [Autores](##-autores)
 
 ---
 
