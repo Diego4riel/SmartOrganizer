@@ -53,9 +53,8 @@
 |-----------|-----------|
 | Framework | React Native + Expo |
 | Lenguaje | TypeScript |
-| Backend/DB | Firebase |
-| Navegación | Expo Router |
-| Estado | Context API |
+| Backend/DB | SQLite/Git |
+| Diseño | Figma |
 | Notificaciones | Expo Notifications |
 
 ---
