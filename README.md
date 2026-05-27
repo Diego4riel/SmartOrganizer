@@ -4,7 +4,7 @@
   
   <h1>SmartOrganizer</h1>
   
-  <p>App móvil que optimiza tu tiempo sugiriendo tareas inteligentes basadas en tus hábitos</p>
+  <p>App móvil que optimiza tu tiempo productivo con una organización inteligentes</p>
 
   <!-- Badges -->
   ![React Native](https://img.shields.io/badge/React_Native-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
