@@ -105,10 +105,21 @@ npx expo start
 
 <div align="center">
 
-| Pantalla 1 | Pantalla 2 | Pantalla 3 |
-|-----------|-----------|-----------|
-| <img src="assets/screenshots/funcionamiento de creación de tareas.png" width="200"/> | <img src="assets/screenshots/Módulo de calendario.png" width="200"/> | <img src="assets/screenshots/Pantallas de recomendaciones.png" width="200"/> |
-| Creación de tareas | Módulo de calendario | Pantalla de recomendaciones |
+<img src="assets/screenshots/funcionamiento de creación de tareas.png" width="250"/>
+
+**Creación de tareas**
+
+<br/>
+
+<img src="assets/screenshots/Módulo de calendario.png" width="250"/>
+
+**Módulo de calendario**
+
+<br/>
+
+<img src="assets/screenshots/Pantallas de recomendaciones.png" width="250"/>
+
+**Pantalla de recomendaciones**
 
 </div>
 
