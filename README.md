@@ -117,7 +117,7 @@ npx expo start
 
 <br/>
 
-<img src="assets/screenshots/Pantallas de recomendaciones.png" width="500"/>
+<img src="assets/screenshots/Pantallas de recomendaciones.png" width="700"/>
 
 **Pantalla de recomendaciones**
 
