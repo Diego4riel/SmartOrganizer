@@ -129,12 +129,6 @@ npx expo start
 
 ---
 
-## Licencia
-
-Este proyecto está bajo la licencia MIT. Ver [LICENSE](LICENSE) para más detalles.
-
----
-
 <div align="center">
   Desarrollado como proyecto de Tesis — 2025 · Universidad Bernardo O'Higgins
 </div>
