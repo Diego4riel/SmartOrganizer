@@ -1,6 +1,6 @@
 <!-- Banner -->
 <div align="center">
-  <img src="assets/images/SmartOrganizerLogo_PNG_ReadMe" alt="SmartOrganizer Banner" width="100%"/>
+  <img src="assets/images/SmartOrganizerLogo_Readme.png" alt="SmartOrganizer Banner" width="100%"/>
   
   <h1>SmartOrganizer</h1>
   
