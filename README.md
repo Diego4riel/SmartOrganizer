@@ -30,6 +30,8 @@
 
 > _Una deficiente gestión del tiempo y la dificultad para establecer prioridades en las tareas es una situación común que afecta tanto a profesionales como a estudiantes, llevándolos a tener agotamiento mental, estrés, sucesivamente una acumulación de tareas y lo que en muchos casos conlleva la procrastinación.
 Bajo este contexto, se hace evidente la necesidad de una herramienta que vaya más allá de las típicas planificaciones en formato de lista de tareas, por lo que, con un instrumento flexible y adaptativo, que respalde la toma de decisiones en la organización diaria y según prioridad, se podría lograr un aumento en la productividad de la persona.
+
+
 Para abordar esta necesidad, se desarrolla “SmartOrganizer”, una herramienta digital móvil diseñada no sólo para registrar tareas, sino también para impulsar la productividad del usuario mediante inteligencia artificial. Esta tecnología permitirá identificar sus fortalezas y organizar las actividades de forma más eficiente, ofreciendo una experiencia de gestión personalizada y práctica.
 > _
 
