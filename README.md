@@ -123,7 +123,6 @@ npx expo start
 | [![Diego](https://github.com/Diego4riel.png?size=80)](https://github.com/Diego4riel) | [![Erikonda](https://github.com/ErikondaG.png?size=80)](https://github.com/ErikondaG) |
 | Desarrollador | Desarrollador |
 
-[LinkedIn](https://linkedin.com/in/TU-USUARIO) · 📧 tu@email.com
 
 </div>
 
