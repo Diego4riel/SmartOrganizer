@@ -62,16 +62,16 @@
 
 ## Estructura del Proyecto
 
-SmartOrganizer/
-├── app/              # Rutas y pantallas principales (Expo Router)
-├── assets/           # Imágenes, íconos, sonidos
-├── components/       # Componentes reutilizables
-├── constants/        # Colores, textos, configuraciones
-├── contexts/         # Context API (estado global)
-├── hooks/            # Custom hooks
-├── scripts/          # Scripts de utilidad
-├── src/              # Lógica de negocio / servicios
-└── utils/            # Funciones helper
+    SmartOrganizer/
+    ├── app/              # Rutas y pantallas principales (Expo Router)
+    ├── assets/           # Imágenes, íconos, sonidos
+    ├── components/       # Componentes reutilizables
+    ├── constants/        # Colores, textos, configuraciones
+    ├── contexts/         # Context API (estado global)
+    ├── hooks/            # Custom hooks
+    ├── scripts/          # Scripts de utilidad
+    ├── src/              # Lógica de negocio / servicios
+    └── utils/            # Funciones helper
 
 ---
 
