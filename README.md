@@ -105,7 +105,7 @@ npx expo start
 
 <div align="center">
 
-<img src="assets/screenshots/funcionamiento de creación de tareas.png" width="250"/>
+<img src="assets/screenshots/funcionamiento de creación de tareas.png" width="700"/>
 
 **Creación de tareas**
 
@@ -117,7 +117,7 @@ npx expo start
 
 <br/>
 
-<img src="assets/screenshots/Pantallas de recomendaciones.png" width="250"/>
+<img src="assets/screenshots/Pantallas de recomendaciones.png" width="700"/>
 
 **Pantalla de recomendaciones**
 
