@@ -16,7 +16,7 @@
 ---
 
 ## Tabla de Contenidos
-- [Sobre el Proyecto](## Sobre el Proyecto)
+- [Sobre el Proyecto](##-sobre-el-proyecto)
 - [Funcionalidades](#-funcionalidades)
 - [Stack Tecnológico](#-stack-tecnológico)
 - [Estructura del Proyecto](#-estructura-del-proyecto)
