@@ -90,12 +90,6 @@ git clone https://github.com/Diego4riel/SmartOrganizer.git
 cd SmartOrganizer
 npm install
 
-# 3. Configurar variables de entorno
-cp .env.example .env
-# → Completar con tus credenciales de Firebase
-
-# 4. Iniciar el proyecto
-npx expo start
 ```
 
 ---
